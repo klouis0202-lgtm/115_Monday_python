@@ -18,10 +18,10 @@ class RoomAdmin(admin.ModelAdmin):
 
 @admin.register(Game)
 class GameAdmin(admin.ModelAdmin):
-    list_display = ("room", "date", "player_color", "status", "result", "created_at")
+    list_display = ("name", "code", "room", "date", "player_color", "status", "result", "created_at")
     list_filter = ("status", "player_color", "result", "date")
-    search_fields = ("room__name", "room__code")
-    readonly_fields = ("initial_fen", "current_fen", "created_at")
+    search_fields = ("name", "code", "room__name", "room__code")
+    readonly_fields = ("code", "initial_fen", "current_fen", "created_at")
     list_select_related = ("room",)
 
 

@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from .forms import GameForm, RoomForm, RoomGroupForm
@@ -42,7 +43,11 @@ class RoomListView(LoginRequiredMixin, View):
 class RoomDetailView(LoginRequiredMixin, View):
     def get(self, request, room_id):
         room = get_object_or_404(Room.objects.select_related("owner", "owner__profile", "group"), pk=room_id, owner=request.user)
-        return render(request, "chess/room_detail.html", {"room": room, "game_form": GameForm()})
+        keyword = request.GET.get("q", "").strip()
+        games = room.games.all()
+        if keyword:
+            games = games.filter(Q(name__icontains=keyword) | Q(code__icontains=keyword))
+        return render(request, "chess/room_detail.html", {"room": room, "game_form": GameForm(), "games": games, "keyword": keyword})
 
 
 class GameCreateView(LoginRequiredMixin, View):
@@ -50,12 +55,17 @@ class GameCreateView(LoginRequiredMixin, View):
         room = get_object_or_404(Room, pk=room_id, owner=request.user)
         form = GameForm(request.POST)
         if form.is_valid():
-            game = form.save(commit=False)
-            game.room = room
-            game.save()
-            messages.success(request, "對局已建立，棋盤已準備完成。")
-            return redirect("chess:game-detail", game_id=game.id)
-        return render(request, "chess/room_detail.html", {"room": room, "game_form": form}, status=400)
+            try:
+                with transaction.atomic():
+                    game = form.save(commit=False)
+                    game.room = room
+                    game.save()
+            except IntegrityError:
+                form.add_error(None, "暫時無法建立對局，請重新送出。")
+            else:
+                messages.success(request, "對局已建立，棋盤已準備完成。")
+                return redirect("chess:game-detail", game_id=game.id)
+        return render(request, "chess/room_detail.html", {"room": room, "game_form": form, "games": room.games.all()}, status=400)
 
 
 class GameDetailView(LoginRequiredMixin, View):

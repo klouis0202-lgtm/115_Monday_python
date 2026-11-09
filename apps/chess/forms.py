@@ -23,11 +23,12 @@ class RoomForm(forms.ModelForm):
 class GameForm(forms.ModelForm):
     class Meta:
         model = Game
-        fields = ("player_color",)
-        widgets = {"player_color": forms.RadioSelect()}
+        fields = ("name", "player_color")
+        widgets = {"player_color": forms.RadioSelect(), "name": forms.TextInput(attrs={"placeholder": "例如：義大利開局練習"})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["name"].initial = None
         self.fields["player_color"].required = True
         self.fields["player_color"].choices = Game.Color.choices
 

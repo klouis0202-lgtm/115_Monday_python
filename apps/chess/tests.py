@@ -43,7 +43,7 @@ class ChessRoomTests(TestCase):
 
     def test_game_created_from_starting_position(self):
         self.client.force_login(self.owner)
-        response = self.client.post(self.create_game, {"player_color": "black"})
+        response = self.client.post(self.create_game, {"name": "Opening study", "code": "study-1", "player_color": "black"})
         game = self.room.games.get()
         self.assertRedirects(response, reverse("chess:game-detail", args=[game.pk]))
         self.assertEqual(game.player_color, "black")
@@ -197,3 +197,21 @@ class ChessRoomTests(TestCase):
         self.assertEqual(self.client.get(reverse("chess:group-detail", args=[999999])).status_code, 404)
         empty = RoomGroup.objects.create(name="Empty", owner=self.owner)
         self.assertContains(self.client.get(reverse("chess:group-detail", args=[empty.pk])), "此群組尚無房間")
+
+    def test_game_names_codes_and_search(self):
+        self.client.force_login(self.owner)
+        data = {"name": "Italian practice", "player_color": "white"}
+        self.assertNotIn("code", GameForm().fields)
+        for extra in [{}, {"code": "user-chosen-code"}]:
+            self.assertEqual(self.client.post(self.create_game, dict(data, **extra)).status_code, 302)
+        games = list(self.room.games.all())
+        self.assertEqual(len(games), 2)
+        self.assertNotEqual(games[0].code, games[1].code)
+        for game in games:
+            self.assertTrue(game.code)
+            self.assertNotEqual(game.code, "user-chosen-code")
+            self.assertEqual(game.name, "Italian practice")
+        self.assertEqual(self.client.post(self.create_game, dict(data, name="")).status_code, 400)
+        for query in ["Italian", games[0].code]:
+            self.assertContains(self.client.get(self.detail, {"q": query}), "Italian practice")
+        self.assertNotContains(self.client.get(self.detail, {"q": "notfound"}), "Italian practice")

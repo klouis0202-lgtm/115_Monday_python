@@ -1,3 +1,4 @@
+import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -52,7 +53,13 @@ class Room(models.Model):
         return self.name
 
 
+def new_game_code():
+    return uuid.uuid4().hex[:16]
+
+
 class Game(models.Model):
+    name = models.CharField(max_length=100, default="未命名對局", verbose_name="對局名稱")
+    code = models.SlugField(max_length=32, unique=True, default=new_game_code, verbose_name="對局代碼")
     class Color(models.TextChoices):
         WHITE = "white", "白方"
         BLACK = "black", "黑方"
@@ -83,4 +90,4 @@ class Game(models.Model):
         ordering = ("-date", "-created_at")
 
     def __str__(self):
-        return f"{self.room.name}｜{self.date}"
+        return f"{self.name}｜{self.code}"
