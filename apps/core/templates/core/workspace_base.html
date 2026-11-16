@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block extra_head %}
+<script src="https://cdn.tailwindcss.com"></script>
+{% include "chess/partials/dark_theme.html" %}
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
+{% include 'partials/palette.html' %}
+{% block workspace_head %}{% endblock %}
+{% endblock %}
+{% block body_attributes %} class="min-h-screen"{% endblock %}
+{% block navigation %}{% include "core/partials/workspace_header.html" %}{% endblock %}
+{% block content %}{% block workspace_content %}{% endblock %}<footer class="workspace-footer">© {% now "Y" %} ChessOracle <span>看見棋盤之外的下一步。</span></footer>{% endblock %}

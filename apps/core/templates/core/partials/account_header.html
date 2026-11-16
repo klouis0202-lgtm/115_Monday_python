@@ -1,0 +1,1 @@
+<header class="workspace-header">{% include "core/partials/brand.html" with variant="workspace" %}<nav aria-label="帳號導覽"><a href="{% url 'core:home' %}">返回首頁</a>{% if user.is_authenticated %}<a href="{% url 'chess:room-list' %}">我的房間</a>{% else %}<a href="{% url 'account_login' %}">登入</a>{% endif %}</nav></header>

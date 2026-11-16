@@ -1,15 +1,7 @@
-<!doctype html>
-<html lang="zh-Hant">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>房間列表｜ChessOracle</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    {% include "chess/partials/dark_theme.html" %}
-  {% include 'partials/palette.html' %}
-</head>
-  <body class="min-h-screen">{% include "chess/partials/workspace_header.html" %}
-    <main class="mx-auto max-w-4xl px-6 py-16 sm:px-10 sm:py-24">
+{% extends "core/workspace_base.html" %}
+{% block title %}房間列表｜ChessOracle{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-4xl px-6 py-16 sm:px-10 sm:py-24">
       <header class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
   <div>
     <p class="text-sm font-bold tracking-[.16em] theme-accent">ChessOracle</p>
@@ -82,7 +74,4 @@
         </a>
       </div>
     </main>
-  <footer class="workspace-footer">© {% now "Y" %} ChessOracle <span>看見棋盤之外的下一步。</span></footer></body>
-</html>
-
-
+{% endblock %}

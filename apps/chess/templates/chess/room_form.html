@@ -1,8 +1,7 @@
-<!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>建立分析房間｜ChessOracle</title><script src="https://cdn.tailwindcss.com"></script>
-{% include "chess/partials/dark_theme.html" %}{% include 'partials/palette.html' %}
-</head><body>{% include "chess/partials/workspace_header.html" %}<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
+{% extends "core/workspace_base.html" %}
+{% block title %}建立分析房間｜ChessOracle{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
 <a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 回到我的房間</a>
 <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
 <p class="text-sm font-bold tracking-widest theme-accent">ChessOracle</p>
@@ -15,4 +14,5 @@
 {% for field in form %}<div>{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="mt-2 text-sm theme-muted">{{ field.help_text }}</p>{% endif %}{{ field.errors }}</div>{% endfor %}
 <p class="text-sm theme-muted">房間僅供你的帳號存取；房間代碼不是分享密碼。</p>
 <button type="submit" class="rounded-full theme-primary px-6 py-3 font-bold text-white">建立房間 →</button>
-</form></section></main><footer class="workspace-footer">© {% now "Y" %} ChessOracle <span>看見棋盤之外的下一步。</span></footer></body></html>
+</form></section></main>
+{% endblock %}

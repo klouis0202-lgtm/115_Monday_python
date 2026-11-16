@@ -14,6 +14,15 @@ class ChessRoomTests(TestCase):
         self.detail = reverse("chess:room-detail", args=[self.room.pk])
         self.create_game = reverse("chess:game-create", args=[self.room.pk])
 
+    def test_chess_pages_load_static_assets(self):
+        self.client.force_login(self.owner)
+        game = Game.objects.create(room=self.room, player_color="white")
+        workspace = self.client.get(reverse("chess:room-list"))
+        detail = self.client.get(reverse("chess:game-detail", args=[game.pk]))
+        self.assertContains(workspace, 'chess/css/dark_theme.css', count=1)
+        self.assertContains(detail, 'chess/css/game_detail.css', count=1)
+        self.assertContains(detail, 'chess/js/game_detail.js', count=1)
+
     def test_anonymous_must_login(self):
         for url in [reverse("chess:room-list"), reverse("chess:room-create"), self.detail]:
             response = self.client.get(url)

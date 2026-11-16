@@ -1,9 +1,11 @@
+{% load static %}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block head_title %}帳號管理{% endblock %}｜ChessOracle</title>
 {% include 'chess/partials/dark_theme.html' %}
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% include 'partials/palette.html' %}
 <style>
 .account-shell{width:min(560px,calc(100% - 36px));margin:40px auto;padding:30px;border:1px solid var(--line);border-radius:20px;background:#191321}.account-shell a{color:var(--accent)}.account-shell h1{font-size:28px}.account-shell button{border:1px solid #c6a7ff55;border-radius:9px;background:linear-gradient(105deg,#8550c8,#a16cdb);padding:11px 20px;color:white}.account-shell form{margin-top:24px}.account-shell label{display:block}.account-shell input[type=checkbox]+label{display:inline}.account-shell ul{padding-left:22px}.account-shell li{margin:8px 0}.account-shell p{color:var(--muted)}.account-shell .messages{padding:12px;border:1px solid var(--line);border-radius:9px}
@@ -11,7 +13,7 @@
 {% block extra_head %}{% endblock %}
 </head>
 <body>
-<header class="workspace-header"><a class="workspace-brand" href="{% url 'core:home' %}"><span aria-hidden="true">♞</span>ChessOracle</a><nav aria-label="帳號導覽"><a href="{% url 'core:home' %}">返回首頁</a>{% if user.is_authenticated %}<a href="{% url 'chess:room-list' %}">我的房間</a>{% else %}<a href="{% url 'account_login' %}">登入</a>{% endif %}</nav></header>
+{% include "core/partials/account_header.html" %}
 <main class="account-shell">
 {% block body %}
 {% if messages %}<div class="messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
