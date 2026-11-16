@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>建立分析房間｜ChessOracle</title><script src="https://cdn.tailwindcss.com"></script>
-{% include "chess/partials/dark_theme.html" %}</head><body>{% include "chess/partials/workspace_header.html" %}<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
+{% include "chess/partials/dark_theme.html" %}{% include 'partials/palette.html' %}
+</head><body>{% include "chess/partials/workspace_header.html" %}<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
 <a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 回到我的房間</a>
 <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
 <p class="text-sm font-bold tracking-widest theme-accent">ChessOracle</p>
