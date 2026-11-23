@@ -3,6 +3,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.core.paginator import Paginator
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,38 +12,48 @@ from django.views.decorators.http import require_POST
 from .forms import GameForm, RoomForm, RoomGroupForm
 from .models import Game, Room, RoomGroup
 from .board import board_context
+from .room_cache import invalidate_room_lists, room_list_key, room_list_version
 
 
 def room_list_data(request, group_id=None):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
     rooms = Room.objects.filter(owner=request.user).select_related('owner', 'owner__profile', 'group')
+    query = request.GET.get('q', '').strip() if group_id is None else ''
     if group_id is not None:
         group = get_object_or_404(RoomGroup, pk=group_id, owner=request.user)
         rooms = rooms.filter(group=group)
     else:
-        rooms = rooms.filter(name__icontains=request.GET.get('q', '').strip())
+        rooms = rooms.filter(name__icontains=query)
     try:
         page_number = int(request.GET.get('page', '1'))
         if page_number < 1:
             raise ValueError
     except ValueError:
         return JsonResponse({'error': 'invalid_page'}, status=400)
+    key = room_list_key(request.user.pk, room_list_version(request.user.pk), group_id, query, page_number)
+    cached = cache.get(key)
+    if cached is not None:
+        return JsonResponse(cached)
     paginator = Paginator(rooms.order_by('-created_at', '-id'), 5)
     page = paginator.page(min(page_number, paginator.num_pages))
     items = [{'id': room.pk, 'name': room.name, 'code': room.code,
               'detail_url': reverse('chess:room-detail', args=[room.pk]),
               'owner_name': getattr(getattr(room.owner, 'profile', None), 'display_name', '') or room.owner.username,
               'group_name': room.group.name if room.group else None} for room in page]
-    return JsonResponse({'items': items, 'page': page.number, 'page_size': paginator.per_page,
-                         'total': paginator.count, 'total_pages': paginator.num_pages})
+    result = {'items': items, 'page': page.number, 'page_size': paginator.per_page,
+              'total': paginator.count, 'total_pages': paginator.num_pages}
+    cache.set(key, result)
+    return JsonResponse(result)
 
 
 @require_POST
 def delete_room(request, room_id):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
-    get_object_or_404(Room, pk=room_id, owner=request.user).delete()
+    with transaction.atomic():
+        get_object_or_404(Room, pk=room_id, owner=request.user).delete()
+        transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
     return JsonResponse({'ok': True})
 
 
@@ -50,7 +61,9 @@ def delete_room(request, room_id):
 def delete_group(request, group_id):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
-    get_object_or_404(RoomGroup, pk=group_id, owner=request.user).delete()
+    with transaction.atomic():
+        get_object_or_404(RoomGroup, pk=group_id, owner=request.user).delete()
+        transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
     return JsonResponse({'ok': True})
 
 
@@ -84,6 +97,7 @@ class RoomCreateView(LoginRequiredMixin, View):
                     room.owner = request.user
                     room.save()
                     form.save_m2m()
+                    transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
             except IntegrityError:
                 form.add_error("code", "房間代碼無法使用，請換一個代碼再試一次。")
             else:
