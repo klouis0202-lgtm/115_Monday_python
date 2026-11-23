@@ -2,11 +2,71 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views import View
+from django.views.decorators.http import require_POST
 from .forms import GameForm, RoomForm, RoomGroupForm
 from .models import Game, Room, RoomGroup
 from .board import board_context
+
+
+def room_list_data(request, group_id=None):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'authentication_required'}, status=401)
+    rooms = Room.objects.filter(owner=request.user).select_related('owner', 'owner__profile', 'group')
+    if group_id is not None:
+        group = get_object_or_404(RoomGroup, pk=group_id, owner=request.user)
+        rooms = rooms.filter(group=group)
+    else:
+        rooms = rooms.filter(name__icontains=request.GET.get('q', '').strip())
+    try:
+        page_number = int(request.GET.get('page', '1'))
+        if page_number < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({'error': 'invalid_page'}, status=400)
+    paginator = Paginator(rooms.order_by('-created_at', '-id'), 5)
+    page = paginator.page(min(page_number, paginator.num_pages))
+    items = [{'id': room.pk, 'name': room.name, 'code': room.code,
+              'detail_url': reverse('chess:room-detail', args=[room.pk]),
+              'owner_name': getattr(getattr(room.owner, 'profile', None), 'display_name', '') or room.owner.username,
+              'group_name': room.group.name if room.group else None} for room in page]
+    return JsonResponse({'items': items, 'page': page.number, 'page_size': paginator.per_page,
+                         'total': paginator.count, 'total_pages': paginator.num_pages})
+
+
+@require_POST
+def delete_room(request, room_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'authentication_required'}, status=401)
+    get_object_or_404(Room, pk=room_id, owner=request.user).delete()
+    return JsonResponse({'ok': True})
+
+
+@require_POST
+def delete_group(request, group_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'authentication_required'}, status=401)
+    get_object_or_404(RoomGroup, pk=group_id, owner=request.user).delete()
+    return JsonResponse({'ok': True})
+
+
+def group_options(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'authentication_required'}, status=401)
+    try:
+        page_number = int(request.GET.get('page', '1'))
+        if page_number < 1:
+            raise ValueError
+    except ValueError:
+        return JsonResponse({'error': 'invalid_page'}, status=400)
+    paginator = Paginator(RoomGroup.objects.filter(owner=request.user).order_by('name', 'id'), 10)
+    page = paginator.page(min(page_number, paginator.num_pages))
+    return JsonResponse({'items': [{'id': group.pk, 'name': group.name} for group in page],
+                         'page': page.number, 'total_pages': paginator.num_pages})
 
 
 class RoomCreateView(LoginRequiredMixin, View):
@@ -33,11 +93,7 @@ class RoomCreateView(LoginRequiredMixin, View):
 
 class RoomListView(LoginRequiredMixin, View):
     def get(self, request):
-        keyword = request.GET.get("q", "").strip()
-        rooms = Room.objects.filter(owner=request.user).select_related("owner", "owner__profile", "group")
-        if keyword:
-            rooms = rooms.filter(name__icontains=keyword)
-        return render(request, "chess/room_list.html", {"rooms": rooms, "keyword": keyword})
+        return render(request, "chess/room_list.html")
 
 
 class RoomDetailView(LoginRequiredMixin, View):
@@ -116,5 +172,4 @@ class RoomGroupListView(LoginRequiredMixin, View):
 class RoomGroupDetailView(LoginRequiredMixin, View):
     def get(self, request, group_id):
         group = get_object_or_404(RoomGroup, pk=group_id, owner=request.user)
-        rooms = group.rooms.filter(owner=request.user).select_related("owner", "owner__profile")
-        return render(request, "chess/group_detail.html", {"group": group, "rooms": rooms})
+        return render(request, "chess/group_detail.html", {"group": group})

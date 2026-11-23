@@ -2,7 +2,92 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from .forms import GameForm
-from .models import Game, Room, STARTING_FEN
+from .models import Game, Room, RoomGroup, STARTING_FEN
+
+
+class RoomListApiTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username='api-owner')
+        self.other = get_user_model().objects.create_user(username='api-other')
+        self.group = RoomGroup.objects.create(name='Group', owner=self.owner)
+        for i in range(12):
+            Room.objects.create(name=f'Match {i}', code=f'm{i}', owner=self.owner, group=self.group)
+        Room.objects.create(name='Match other', code='other', owner=self.other)
+
+    def test_authentication_pagination_search_and_boundaries(self):
+        url = reverse('chess:room-list-data')
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.client.force_login(self.owner)
+        data = self.client.get(url, {'q': 'Match', 'page': 2}).json()
+        self.assertEqual((data['total'], data['page'], data['page_size'], len(data['items'])), (12, 2, 5, 5))
+        self.assertEqual([r['code'] for r in data['items']], ['m6', 'm5', 'm4', 'm3', 'm2'])
+        self.assertEqual(self.client.get(url, {'page': 999}).json()['page'], 3)
+        self.assertEqual(self.client.get(url, {'q': 'absent'}).json()['page'], 1)
+        self.assertEqual(self.client.get(url, {'page': 'bad'}).status_code, 400)
+        self.assertEqual(self.client.get(url, {'page': 0}).status_code, 400)
+
+    def test_group_is_scoped_to_owner(self):
+        url = reverse('chess:group-room-list-data', args=[self.group.pk])
+        self.client.force_login(self.owner)
+        data = self.client.get(url).json()
+        self.assertEqual((data['total'], data['page_size'], len(data['items'])), (12, 5, 5))
+        self.assertEqual(len(self.client.get(url, {'page': 3}).json()['items']), 2)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_room_list_loads_async_ui(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse('chess:room-list'))
+        self.assertContains(response, reverse('chess:room-list-data'))
+        self.assertContains(response, 'chess/js/room_list.')
+
+    def test_group_room_list_loads_async_ui(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse('chess:group-detail', args=[self.group.pk]))
+        self.assertContains(response, reverse('chess:group-room-list-data', args=[self.group.pk]))
+        self.assertContains(response, 'data-room-list')
+
+
+class DeletionTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username='delete-owner')
+        self.other = get_user_model().objects.create_user(username='delete-other')
+        self.group = RoomGroup.objects.create(name='Group', owner=self.owner)
+        self.room = Room.objects.create(name='Room', code='delete', owner=self.owner, group=self.group)
+        self.game = Game.objects.create(room=self.room)
+
+    def test_safe_methods_ownership_and_cascade(self):
+        url = reverse('chess:room-delete', args=[self.room.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertFalse(Game.objects.filter(pk=self.game.pk).exists())
+
+    def test_group_deletion_keeps_rooms(self):
+        url = reverse('chess:group-delete', args=[self.group.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.room.refresh_from_db()
+        self.assertIsNone(self.room.group_id)
+
+    def test_csrf_required(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        self.assertEqual(client.post(reverse('chess:room-delete', args=[self.room.pk])).status_code, 403)
+
+    def test_deletion_controls_and_group_choices(self):
+        self.client.force_login(self.owner)
+        for url in (reverse('chess:room-list'), reverse('chess:group-detail', args=[self.group.pk])):
+            response = self.client.get(url)
+            self.assertContains(response, 'data-delete-room')
+            self.assertContains(response, 'data-delete-group')
+        response = self.client.get(reverse('chess:group-options'))
+        self.assertEqual([x['name'] for x in response.json()['items']], ['Group'])
 
 
 class ChessRoomTests(TestCase):
@@ -176,9 +261,9 @@ class ChessRoomTests(TestCase):
         self.assertIsNone(Room.objects.get(code="nogroup").group_id)
         self.assertEqual(self.client.post(create, {"name": "Denied", "code": "denied", "group": foreign.pk}).status_code, 400)
         self.assertFalse(Room.objects.filter(code="denied").exists())
-        listing = self.client.get(reverse("chess:room-list"))
-        self.assertContains(listing, "所屬群組：My study group")
-        self.assertContains(listing, "所屬群組：無")
+        listing = self.client.get(reverse("chess:room-list-data")).json()["items"]
+        self.assertIn("My study group", [room["group_name"] for room in listing])
+        self.assertIn(None, [room["group_name"] for room in listing])
         group.delete()
         self.assertEqual(Room.objects.filter(code__startswith="grouped", group__isnull=True).count(), 2)
 
@@ -200,12 +285,13 @@ class ChessRoomTests(TestCase):
         self.assertEqual(response.context["groups"][0].room_count, 1)
         self.assertNotContains(self.client.get(url, {"q": "missing"}), own.name)
         response = self.client.get(detail)
-        self.assertContains(response, self.room.name)
+        rooms = self.client.get(reverse("chess:group-room-list-data", args=[own.pk])).json()
+        self.assertEqual([room["name"] for room in rooms["items"]], [self.room.name])
         self.assertContains(response, "返回我的群組")
         self.assertEqual(self.client.get(reverse("chess:group-detail", args=[other.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse("chess:group-detail", args=[999999])).status_code, 404)
         empty = RoomGroup.objects.create(name="Empty", owner=self.owner)
-        self.assertContains(self.client.get(reverse("chess:group-detail", args=[empty.pk])), "此群組尚無房間")
+        self.assertEqual(self.client.get(reverse("chess:group-room-list-data", args=[empty.pk])).json()["items"], [])
 
     def test_game_names_codes_and_search(self):
         self.client.force_login(self.owner)
