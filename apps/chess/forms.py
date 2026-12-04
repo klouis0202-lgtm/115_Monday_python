@@ -20,25 +20,31 @@ class RoomForm(forms.ModelForm):
         error_messages = {"code": {"unique": "這個房間代碼已被使用，請改用其他代碼。"}}
 
 
-class ModeRadio(forms.RadioSelect):
-    def create_option(self, name, value, *args, **kwargs):
-        option = super().create_option(name, value, *args, **kwargs)
-        if value == "computer_black":
-            option["attrs"]["disabled"] = True
-        return option
-
-
 class GameForm(forms.ModelForm):
-    mode = forms.ChoiceField(label="對局模式", choices=[("both", "控制雙方"), ("computer_black", "電腦控制黑方（尚未開放）")], widget=ModeRadio, initial="both", required=False)
+    mode = forms.ChoiceField(
+        label="對局模式", choices=Game.Mode.choices, widget=forms.RadioSelect,
+        initial=Game.Mode.BOTH, required=False,
+    )
+    computer_strength = forms.ChoiceField(
+        label="Stockfish 棋力", choices=Game.Strength.choices,
+        initial=Game.Strength.BEGINNER, required=False,
+    )
 
     def clean_mode(self):
-        if self.cleaned_data["mode"] == "computer_black":
-            raise forms.ValidationError("電腦控制黑方尚未開放。")
-        return "both"
+        return self.cleaned_data["mode"] or Game.Mode.BOTH
+
+    def clean(self):
+        cleaned = super().clean()
+        if "computer_strength" in cleaned:
+            cleaned["computer_strength"] = (
+                cleaned["computer_strength"] or Game.Strength.BEGINNER
+                if cleaned.get("mode") == Game.Mode.COMPUTER else None
+            )
+        return cleaned
 
     class Meta:
         model = Game
-        fields = ("name", "mode", "player_color")
+        fields = ("name", "mode", "player_color", "computer_strength")
         widgets = {"player_color": forms.RadioSelect(), "name": forms.TextInput(attrs={"placeholder": "例如：義大利開局練習"})}
 
     def __init__(self, *args, **kwargs):

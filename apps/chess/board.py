@@ -34,6 +34,8 @@ def board_context(fen, player_color):
                               "label": file + rank + "，" + label})
         if player_color == "black":
             cells.reverse()
-        return {"squares": cells, "board_error": "", "side_to_move": "白方" if fields[1] == "w" else "黑方"}
+        turn_color = "white" if fields[1] == "w" else "black"
+        return {"squares": cells, "board_error": "", "side_to_move": "白方" if turn_color == "white" else "黑方",
+                "turn_color": turn_color}
     except (AttributeError, TypeError, ValueError):
         return {"squares": [], "board_error": "目前的局面資料無法顯示。請返回房間建立新對局，或請管理員檢查這筆紀錄。", "side_to_move": "無法判定"}

@@ -147,6 +147,10 @@ class GameDetailView(LoginRequiredMixin, View):
             return redirect("chess:room-detail", room_id=game.room_id)
         context = {"game": game, "room": game.room}
         context.update(board_context(game.current_fen, game.player_color))
+        context["computer_turn"] = (
+            game.mode == Game.Mode.COMPUTER and game.status == Game.Status.ONGOING
+            and not context["board_error"] and context["turn_color"] != game.player_color
+        )
         return render(request, "chess/game_detail.html", context)
 
 

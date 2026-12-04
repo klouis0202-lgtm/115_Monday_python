@@ -72,6 +72,39 @@ class EngineManager:
             return True
 
     def analyse(self, token, board, seconds):
+        def analyse_position(engine):
+            return engine.analyse(
+                board, chess.engine.Limit(time=seconds), info=chess.engine.INFO_SCORE | chess.engine.INFO_PV,
+            )
+
+        return self._search(token, analyse_position)
+
+    def play(self, token, board, seconds, strength):
+        def play_position(engine):
+            skill = engine.options.get('Skill Level')
+            limit_strength = engine.options.get('UCI_LimitStrength')
+            if (
+                skill is None or skill.type != 'spin' or skill.min is None or skill.max is None
+                or skill.max - skill.min < 2 or limit_strength is None or limit_strength.type != 'check'
+            ):
+                raise EngineError('strength_unavailable')
+
+            levels = {
+                'beginner': skill.min,
+                'intermediate': (skill.min + skill.max) // 2,
+                'maximum': skill.max,
+            }
+            if strength not in levels:
+                raise EngineError('strength_unavailable')
+
+            return engine.play(
+                board, chess.engine.Limit(time=seconds),
+                options={'Skill Level': levels[strength], 'UCI_LimitStrength': False},
+            ).move
+
+        return self._search(token, play_position)
+
+    def _search(self, token, search):
         with self.lock:
             self._expire()
             lease = self.engines.get(token)
@@ -83,9 +116,7 @@ class EngineManager:
 
         # Search without the manager lock. Closing SimpleEngine interrupts an active search.
         try:
-            result = lease.engine.analyse(
-                board, chess.engine.Limit(time=seconds), info=chess.engine.INFO_SCORE | chess.engine.INFO_PV,
-            )
+            result = search(lease.engine)
         except TimeoutError as exc:
             self.stop(token)
             raise EngineError('analysis_timeout') from exc

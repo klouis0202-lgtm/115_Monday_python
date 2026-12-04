@@ -58,6 +58,33 @@ class MoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.result, '1/2-1/2')
 
+    def test_computer_turn_rejects_manual_move_and_eligible_draw(self):
+        self.game.mode = 'computer'
+        self.game.player_color = 'black'
+        self.game.computer_strength = 'beginner'
+        self.game.history_fen = self.game.current_fen = '8/8/8/8/8/8/R6k/K7 w - - 100 51'
+        self.game.save()
+        move_url = reverse('chess:game-move', args=[self.game.pk])
+        draw_url = reverse('chess:game-claim-draw', args=[self.game.pk])
+        data = {'move': 'a2a3', 'fen': self.game.current_fen}
+        for response in (self.client.post(move_url, data, content_type='application/json'), self.client.post(draw_url)):
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json(), {'error': 'wrong_turn'})
+        self.game.refresh_from_db()
+        self.assertEqual((self.game.moves, self.game.status), ([], 'ongoing'))
+
+    def test_player_can_open_as_white_in_computer_mode(self):
+        self.game.mode = 'computer'
+        self.game.computer_strength = 'beginner'
+        self.game.save()
+        url = reverse('chess:game-move', args=[self.game.pk])
+        response = self.client.post(url, {
+            'move': 'e2e4', 'fen': self.game.current_fen,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, ['e2e4'])
+
     def test_board_exposes_move_controls(self):
         response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
         self.assertContains(response, reverse('chess:game-move', args=[self.game.pk]))

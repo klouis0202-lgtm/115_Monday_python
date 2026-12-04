@@ -22,6 +22,27 @@ def saved_board(game):
     return board
 
 
+def player_to_move(game, board):
+    return board.turn == (game.player_color == Game.Color.WHITE)
+
+
+def save_move(game, board, move):
+    position = Game.objects.filter(
+        pk=game.pk, current_fen=game.current_fen, history_fen=game.history_fen,
+        moves=game.moves, status=Game.Status.ONGOING,
+        mode=game.mode, player_color=game.player_color, computer_strength=game.computer_strength,
+    )
+    board.push(move)
+    moves = [*game.moves, move.uci()]
+    fen = board.fen()
+    outcome = board.outcome()
+    status = Game.Status.FINISHED if outcome else Game.Status.ONGOING
+    result = outcome.result() if outcome else game.result
+    if not position.update(moves=moves, current_fen=fen, status=status, result=result):
+        return JsonResponse({'error': 'stale_position'}, status=409)
+    return JsonResponse({'fen': fen, 'status': status, 'result': result})
+
+
 def describe_move(board, move, san):
     side, opponent = ('白方', '黑方') if board.turn == chess.WHITE else ('黑方', '白方')
     origin = chess.square_name(move.from_square)
@@ -71,24 +92,14 @@ def game_move(request, game_id):
             return JsonResponse({'error': 'game_finished'}, status=400)
         try:
             board = saved_board(game)
+            if game.mode == Game.Mode.COMPUTER and not player_to_move(game, board):
+                return JsonResponse({'error': 'wrong_turn'}, status=409)
             move = chess.Move.from_uci(move_text)
             if move not in board.legal_moves:
                 raise ValueError('Illegal move')
-            board.push(move)
         except (ValueError, TypeError):
             return JsonResponse({'error': 'invalid_move'}, status=400)
-        game.moves = [*game.moves, move.uci()]
-        game.current_fen = board.fen()
-        outcome = board.outcome()
-        if outcome:
-            game.status = Game.Status.FINISHED
-            game.result = outcome.result()
-        updated = Game.objects.filter(pk=game.pk, current_fen=expected_fen, status=Game.Status.ONGOING).update(
-            moves=game.moves, current_fen=game.current_fen, status=game.status, result=game.result
-        )
-        if not updated:
-            return JsonResponse({'error': 'stale_position'}, status=409)
-    return JsonResponse({'fen': game.current_fen, 'status': game.status, 'result': game.result})
+        return save_move(game, board, move)
 
 @login_required
 @require_POST
@@ -99,6 +110,8 @@ def game_claim_draw(request, game_id):
             return JsonResponse({'error': 'game_finished'}, status=400)
         try:
             board = saved_board(game)
+            if game.mode == Game.Mode.COMPUTER and not player_to_move(game, board):
+                return JsonResponse({'error': 'wrong_turn'}, status=409)
             if not board.can_claim_draw():
                 return JsonResponse({'error': 'draw_unavailable'}, status=400)
         except ValueError:
@@ -147,11 +160,60 @@ def engine_lease(request, game_id):
         return JsonResponse({'error': 'invalid_action'}, status=400)
     return JsonResponse({'ok': ok}, status=200 if ok else 404)
 
+def engine_error_response(exc):
+    code = str(exc)
+    status = {'invalid_lease': 404, 'analysis_busy': 409, 'analysis_timeout': 504}.get(code, 503)
+    return JsonResponse({'error': code}, status=status)
+
+
+@login_required
+@require_POST
+def computer_move(request, game_id):
+    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    try:
+        data = json.loads(request.body)
+        expected_fen, token = data['fen'], data['token']
+        if not isinstance(expected_fen, str) or not isinstance(token, str):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+    if game.mode != Game.Mode.COMPUTER:
+        return JsonResponse({'error': 'invalid_mode'}, status=409)
+    if game.status != Game.Status.ONGOING:
+        return JsonResponse({'error': 'game_finished'}, status=409)
+    if game.current_fen != expected_fen:
+        return JsonResponse({'error': 'stale_position'}, status=409)
+    if request.session.get('engine_leases', {}).get(token) != game_id:
+        return JsonResponse({'error': 'invalid_lease'}, status=404)
+    try:
+        board = saved_board(game)
+        if not board.is_valid():
+            raise ValueError
+    except (ValueError, TypeError):
+        return JsonResponse({'error': 'invalid_position'}, status=409)
+    if board.is_game_over():
+        return JsonResponse({'error': 'game_finished'}, status=409)
+    if player_to_move(game, board):
+        return JsonResponse({'error': 'wrong_turn'}, status=409)
+
+    try:
+        move = manager.play(token, board, settings.STOCKFISH_ANALYSIS_SECONDS, game.computer_strength)
+    except EngineError as exc:
+        return engine_error_response(exc)
+    if not isinstance(move, chess.Move) or move not in board.legal_moves:
+        return JsonResponse({'error': 'move_unavailable'}, status=503)
+
+    # The conditional update checks the saved snapshot and commits in one statement.
+    return save_move(game, board, move)
+
+
 @login_required
 @require_POST
 def engine_analysis(request, game_id):
     owned = Game.objects.filter(pk=game_id, room__owner=request.user)
     game = get_object_or_404(owned)
+    if game.mode != Game.Mode.BOTH:
+        return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
         data = json.loads(request.body)
         expected_fen = data['fen']
@@ -181,9 +243,7 @@ def engine_analysis(request, game_id):
     try:
         info = manager.analyse(token, board, settings.STOCKFISH_ANALYSIS_SECONDS)
     except EngineError as exc:
-        code = str(exc)
-        status = {'invalid_lease': 404, 'analysis_busy': 409, 'analysis_timeout': 504}.get(code, 503)
-        return JsonResponse({'error': code}, status=status)
+        return engine_error_response(exc)
 
     # Search runs outside a transaction. A move or draw can finish while the engine works.
     if not owned.filter(

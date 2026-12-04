@@ -47,6 +47,13 @@ class PositionAnalysisTest(TestCase):
                 self.assertEqual(self.post(token=token).json(), {'error': code})
         self.analyse.assert_not_called()
 
+    def test_computer_game_cannot_request_analysis_with_its_own_lease(self):
+        Game.objects.filter(pk=self.game.pk).update(mode='computer', computer_strength='beginner')
+        response = self.post()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {'error': 'invalid_mode'})
+        self.analyse.assert_not_called()
+
     def test_stale_fen_and_corrupt_history_are_rejected_before_search(self):
         self.assertEqual(self.post(fen='stale').json(), {'error': 'stale_position'})
         Game.objects.filter(pk=self.game.pk).update(moves=['e2e4'])

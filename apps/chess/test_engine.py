@@ -125,3 +125,61 @@ class EngineAnalysisTest(SimpleTestCase):
             with self.assertRaisesMessage(EngineError, 'invalid_lease'):
                 running.result(timeout=1)
         first.close.assert_called_once()
+
+    def computer_engine(self):
+        engine = MagicMock()
+        engine.options = {
+            'Skill Level': chess.engine.Option('Skill Level', 'spin', 24, 3, 24, None),
+            'UCI_LimitStrength': chess.engine.Option('UCI_LimitStrength', 'check', True, None, None, None),
+        }
+        return engine
+
+    def test_play_maps_strength_and_returns_stockfish_move(self):
+        engine = self.computer_engine()
+        token = self.start(engine)
+        move = chess.Move.from_uci('e2e4')
+        engine.play.return_value = chess.engine.PlayResult(move, None)
+
+        for strength, expected in (('beginner', 3), ('intermediate', 13), ('maximum', 24)):
+            with self.subTest(strength=strength):
+                returned = self.manager.play(token, self.board, 1, strength)
+                self.assertIs(returned, move)
+                engine.play.assert_called_with(
+                    self.board, chess.engine.Limit(time=1),
+                    options={'Skill Level': expected, 'UCI_LimitStrength': False},
+                )
+
+    def test_play_rejects_unsupported_strength_without_search(self):
+        engine = self.computer_engine()
+        token = self.start(engine)
+        with self.assertRaisesMessage(EngineError, 'strength_unavailable'):
+            self.manager.play(token, self.board, 1, 'invalid')
+        del engine.options['Skill Level']
+        with self.assertRaisesMessage(EngineError, 'strength_unavailable'):
+            self.manager.play(token, self.board, 1, 'beginner')
+        engine.play.assert_not_called()
+
+    def test_play_errors_retire_failed_lease(self):
+        for failure, error in (
+            (TimeoutError, 'analysis_timeout'),
+            (chess.engine.EngineTerminatedError, 'engine_exited'),
+            (chess.engine.EngineError, 'analysis_failed'),
+        ):
+            with self.subTest(failure=failure):
+                engine = self.computer_engine()
+                engine.play.side_effect = failure
+                token = self.start(engine)
+                with self.assertRaisesMessage(EngineError, error):
+                    self.manager.play(token, self.board, 1, 'beginner')
+                self.assertFalse(self.manager.renew(token))
+                engine.close.assert_called_once()
+
+    def test_play_does_not_search_with_an_expired_lease(self):
+        engine = self.computer_engine()
+        with patch('apps.chess.engine.time.monotonic', return_value=10):
+            token = self.start(engine)
+        with patch('apps.chess.engine.time.monotonic', return_value=56):
+            with self.assertRaisesMessage(EngineError, 'invalid_lease'):
+                self.manager.play(token, self.board, 1, 'beginner')
+        engine.play.assert_not_called()
+        engine.close.assert_called_once()

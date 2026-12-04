@@ -1,0 +1,3 @@
+# These scripts use their bytes as cache keys on Windows and Linux.
+/apps/chess/static/chess/js/game_detail.js text eol=lf
+/staticfiles/chess/js/game_detail*.js text eol=lf

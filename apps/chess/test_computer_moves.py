@@ -1,0 +1,108 @@
+from unittest.mock import patch
+
+import chess
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from .engine import EngineError
+from .models import Game, Room
+
+
+class ComputerMoveTest(TestCase):
+    def setUp(self):
+        owner = get_user_model().objects.create_user(username='computer-game-owner')
+        room = Room.objects.create(owner=owner, name='Computer games', code='computer-games')
+        self.game = Game.objects.create(
+            room=room, mode='computer', player_color='black', computer_strength='intermediate',
+        )
+        self.client.force_login(owner)
+        session = self.client.session
+        session['engine_leases'] = {'test-lease': self.game.pk, 'wrong-game': self.game.pk + 1}
+        session.save()
+
+    def play(self, token='test-lease'):
+        url = reverse('chess:game-detail', args=[self.game.pk]) + 'engine/move/'
+        return self.client.post(url, {'token': token, 'fen': self.game.current_fen}, content_type='application/json')
+
+    def test_stockfish_opens_with_exact_move_and_duplicate_is_rejected(self):
+        move = chess.Move.from_uci('e2e4')
+        with patch('apps.chess.gameplay.manager.play', return_value=move) as play:
+            response = self.play()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(self.play().json(), {'error': 'stale_position'})
+        _, board, seconds, strength = play.call_args.args
+        self.assertEqual(board.root().fen(), chess.STARTING_FEN)
+        self.assertEqual((seconds, strength), (settings.STOCKFISH_ANALYSIS_SECONDS, 'intermediate'))
+        play.assert_called_once()
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, ['e2e4'])
+        self.assertEqual(response.json()['fen'], self.game.current_fen)
+        self.assertEqual(chess.Board(self.game.current_fen).turn, chess.BLACK)
+
+    def test_reply_retries_on_saved_position_at_saved_strength(self):
+        self.game.player_color = 'white'
+        self.game.save(update_fields=['player_color'])
+        self.client.post(reverse('chess:game-move', args=[self.game.pk]), {
+            'fen': self.game.current_fen, 'move': 'e2e4',
+        }, content_type='application/json')
+        self.game.refresh_from_db()
+        with patch('apps.chess.gameplay.manager.play', side_effect=[
+            EngineError('analysis_timeout'), None, chess.Move.from_uci('c7c5'),
+        ]) as play:
+            self.assertEqual(self.play().status_code, 504)
+            self.assertEqual(self.play().status_code, 503)
+            self.game.refresh_from_db()
+            self.assertEqual(self.game.moves, ['e2e4'])
+            self.assertEqual(self.client.get(reverse('chess:game-detail', args=[self.game.pk])).status_code, 200)
+            self.assertEqual(self.play().status_code, 200)
+        self.assertEqual([call.args[3] for call in play.call_args_list], ['intermediate'] * 3)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, ['e2e4', 'c7c5'])
+
+    def test_computer_checkmate_ends_game(self):
+        board = chess.Board()
+        opening = ['f2f3', 'e7e5', 'g2g4']
+        for move in opening:
+            board.push_uci(move)
+        self.game.player_color = 'white'
+        self.game.moves = opening
+        self.game.current_fen = board.fen()
+        self.game.save()
+        with patch('apps.chess.gameplay.manager.play', return_value=chess.Move.from_uci('d8h4')) as play:
+            self.assertEqual(self.play().json()['result'], '0-1')
+            self.game.refresh_from_db()
+            self.assertEqual(self.play().json(), {'error': 'game_finished'})
+        play.assert_called_once()
+        self.assertEqual((self.game.status, self.game.moves[-1]), ('finished', 'd8h4'))
+
+    def test_rejects_non_owner_wrong_lease_and_player_turn_before_search(self):
+        with patch('apps.chess.gameplay.manager.play') as play:
+            self.assertEqual(self.play('wrong-game').status_code, 404)
+            self.game.player_color = 'white'
+            self.game.save(update_fields=['player_color'])
+            self.assertEqual(self.play().json(), {'error': 'wrong_turn'})
+            other = get_user_model().objects.create_user(username='computer-game-outsider')
+            self.client.force_login(other)
+            self.assertEqual(self.play().status_code, 404)
+        play.assert_not_called()
+
+    def test_search_result_cannot_overwrite_newer_position(self):
+        def other_request_finishes(*args):
+            board = chess.Board()
+            board.push_uci('d2d4')
+            Game.objects.filter(pk=self.game.pk).update(current_fen=board.fen(), moves=['d2d4'])
+            return chess.Move.from_uci('e2e4')
+
+        with patch('apps.chess.gameplay.manager.play', side_effect=other_request_finishes):
+            self.assertEqual(self.play().json(), {'error': 'stale_position'})
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, ['d2d4'])
+
+    def test_computer_page_disables_moves_on_engine_turn_and_hides_analysis(self):
+        response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
+        self.assertContains(response, 'data-computer-turn="true"')
+        self.assertContains(response, '中級')
+        self.assertNotContains(response, 'id="analysis-result"')
+        self.assertContains(response, 'id="claim-draw" disabled')

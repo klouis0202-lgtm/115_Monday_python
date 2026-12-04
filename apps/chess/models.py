@@ -64,6 +64,15 @@ class Game(models.Model):
         WHITE = "white", "白方"
         BLACK = "black", "黑方"
 
+    class Mode(models.TextChoices):
+        BOTH = "both", "控制雙方"
+        COMPUTER = "computer", "與電腦對弈"
+
+    class Strength(models.TextChoices):
+        BEGINNER = "beginner", "初級"
+        INTERMEDIATE = "intermediate", "中級"
+        MAXIMUM = "maximum", "最高"
+
     class Status(models.TextChoices):
         ONGOING = "ongoing", "進行中"
         FINISHED = "finished", "已結束"
@@ -79,6 +88,7 @@ class Game(models.Model):
     date = models.DateField(default=timezone.localdate, verbose_name="對局日期")
     player_color = models.CharField(max_length=5, choices=Color.choices, default=Color.WHITE, blank=True, verbose_name="我方顏色")
     mode = models.CharField(max_length=20, default="both", verbose_name="對局模式")
+    computer_strength = models.CharField(max_length=12, choices=Strength.choices, null=True, blank=True, verbose_name="Stockfish 棋力")
     moves = models.JSONField(default=list, blank=True)
     history_fen = models.CharField(max_length=100, default=STARTING_FEN)
     initial_fen = models.CharField(max_length=100, default=STARTING_FEN, blank=True, verbose_name="起始局面 FEN")
