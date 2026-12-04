@@ -1,12 +1,15 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.core.cache import cache
 from django.urls import reverse
 from .forms import GameForm
 from .models import Game, Room, RoomGroup, STARTING_FEN
 
 
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class RoomListApiTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.owner = get_user_model().objects.create_user(username='api-owner')
         self.other = get_user_model().objects.create_user(username='api-other')
         self.group = RoomGroup.objects.create(name='Group', owner=self.owner)
@@ -48,8 +51,10 @@ class RoomListApiTests(TestCase):
         self.assertContains(response, 'data-room-list')
 
 
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class DeletionTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.owner = get_user_model().objects.create_user(username='delete-owner')
         self.other = get_user_model().objects.create_user(username='delete-other')
         self.group = RoomGroup.objects.create(name='Group', owner=self.owner)
@@ -90,8 +95,10 @@ class DeletionTests(TestCase):
         self.assertEqual([x['name'] for x in response.json()['items']], ['Group'])
 
 
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class ChessRoomTests(TestCase):
     def setUp(self):
+        cache.clear()
         User = get_user_model()
         self.owner = User.objects.create_user(username="owner", password="Test-strong-92745")
         self.other = User.objects.create_user(username="other", password="Test-strong-92745")

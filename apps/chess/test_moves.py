@@ -1,0 +1,145 @@
+from unittest.mock import patch
+from .engine import EngineError
+import json
+from hashlib import md5
+from pathlib import Path
+
+from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
+from django.test import TestCase
+from django.urls import reverse
+from .models import Game, Room
+
+class MoveTest(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='move-owner')
+        self.room = Room.objects.create(name='Room', code='move-room', owner=self.user)
+        self.game = Game.objects.create(room=self.room)
+        self.client.force_login(self.user)
+
+    def test_both_sides_and_stale_move(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        start = self.game.current_fen
+        response = self.client.post(url, json.dumps({'move': 'e2e4', 'fen': start}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        after = response.json()['fen']
+        self.assertEqual(self.client.post(url, json.dumps({'move': 'e7e5', 'fen': start}), content_type='application/json').status_code, 409)
+        self.assertEqual(self.client.post(url, json.dumps({'move': 'e7e5', 'fen': after}), content_type='application/json').status_code, 200)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, ['e2e4', 'e7e5'])
+
+    def test_illegal_move_and_other_user_are_rejected(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        data = json.dumps({'move': 'e2e5', 'fen': self.game.current_fen})
+        self.assertEqual(self.client.post(url, data, content_type='application/json').status_code, 400)
+        other = get_user_model().objects.create_user(username='other-mover')
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(url, data, content_type='application/json').status_code, 404)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, [])
+
+    def test_checkmate_ends_game(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        for move in ['f2f3', 'e7e5', 'g2g4', 'd8h4']:
+            self.game.refresh_from_db()
+            response = self.client.post(url, json.dumps({'move': move, 'fen': self.game.current_fen}), content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+        self.game.refresh_from_db()
+        self.assertEqual((self.game.status, self.game.result), ('finished', '0-1'))
+        self.assertEqual(self.client.post(url, json.dumps({'move': 'e2e4', 'fen': self.game.current_fen}), content_type='application/json').status_code, 400)
+
+    def test_claim_draw(self):
+        url = reverse('chess:game-claim-draw', args=[self.game.pk])
+        self.assertEqual(self.client.post(url).status_code, 400)
+        self.game.history_fen = '8/8/8/8/8/8/R6k/K7 w - - 100 51'
+        self.game.current_fen = self.game.history_fen
+        self.game.save()
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.result, '1/2-1/2')
+
+    def test_board_exposes_move_controls(self):
+        response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
+        self.assertContains(response, reverse('chess:game-move', args=[self.game.pk]))
+        self.assertContains(response, '宣告和棋')
+
+    def test_engine_start_failure_is_visible(self):
+        url = reverse('chess:game-engine-start', args=[self.game.pk])
+        with patch('apps.chess.gameplay.manager.start', side_effect=EngineError('startup_failed')):
+            self.assertEqual(self.client.post(url).status_code, 503)
+
+    def test_promotion(self):
+        self.game.history_fen = '7k/P7/8/8/8/8/8/7K w - - 0 1'
+        self.game.current_fen = self.game.history_fen
+        self.game.save()
+        response = self.client.post(reverse('chess:game-move', args=[self.game.pk]), json.dumps({'move': 'a7a8q', 'fen': self.game.current_fen}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['fen'].startswith('Q6k/'))
+
+    def test_castling_and_en_passant(self):
+        cases = [
+            ('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1', 'e1g1', 'r3k2r/8/8/8/8/8/8/R4RK1'),
+            ('7k/8/8/3pP3/8/8/8/7K w - d6 0 1', 'e5d6', '7k/8/3P4/8/8/8/8/7K'),
+        ]
+        url = reverse('chess:game-move', args=[self.game.pk])
+        for fen, move, expected in cases:
+            self.game.history_fen = self.game.current_fen = fen
+            self.game.moves = []
+            self.game.status = 'ongoing'
+            self.game.save()
+            response = self.client.post(url, json.dumps({'move': move, 'fen': fen}), content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()['fen'].startswith(expected))
+
+    def test_owner_protection_for_engine_and_board(self):
+        other = get_user_model().objects.create_user(username='outsider')
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse('chess:game-detail', args=[self.game.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('chess:game-engine-start', args=[self.game.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('chess:game-engine-lease', args=[self.game.pk]), '{}', content_type='application/json').status_code, 404)
+
+    def test_threefold_repetition_can_be_claimed(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        for move in ['g1f3', 'g8f6', 'f3g1', 'f6g8'] * 2:
+            self.game.refresh_from_db()
+            response = self.client.post(url, json.dumps({'move': move, 'fen': self.game.current_fen}), content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.post(reverse('chess:game-claim-draw', args=[self.game.pk])).status_code, 200)
+
+    def test_anonymous_access_is_rejected(self):
+        self.client.logout()
+        for name in ['game-detail', 'game-move', 'game-engine-start', 'game-engine-lease']:
+            url = reverse('chess:' + name, args=[self.game.pk])
+            response = self.client.get(url) if name == 'game-detail' else self.client.post(url)
+            self.assertEqual(response.status_code, 302)
+
+    def test_failed_start_can_be_retried(self):
+        url = reverse('chess:game-engine-start', args=[self.game.pk])
+        with patch('apps.chess.gameplay.manager.start', side_effect=[EngineError('startup_failed'), 'retry-token']):
+            self.assertEqual(self.client.post(url).status_code, 503)
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['token'], 'retry-token')
+
+    def test_expired_engine_lease_is_reported(self):
+        session = self.client.session
+        session['engine_leases'] = {'expired-token': self.game.pk}
+        session.save()
+        with patch('apps.chess.gameplay.manager.renew', return_value=False):
+            response = self.client.post(reverse('chess:game-engine-lease', args=[self.game.pk]), json.dumps({'token': 'expired-token', 'action': 'renew'}), content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+
+    def test_concurrent_update_is_rejected(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        data = json.dumps({'move': 'e2e4', 'fen': self.game.current_fen})
+        with patch('django.db.models.query.QuerySet.update', return_value=0):
+            response = self.client.post(url, data, content_type='application/json')
+        self.assertEqual(response.status_code, 409)
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, [])
+
+    def test_board_script_uses_versioned_url(self):
+        response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
+        asset = 'chess/js/game_detail.js'
+        digest = md5(Path(finders.find(asset)).read_bytes(), usedforsecurity=False).hexdigest()[:12]
+        self.assertContains(response, f'{asset}?v={digest}')

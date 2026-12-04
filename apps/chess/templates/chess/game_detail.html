@@ -16,20 +16,30 @@
 <section class="board-card" aria-label="對局棋盤">
 <div class="player"><span id="top-token" class="token {% if game.player_color != 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="top-player">{% if game.player_color == 'black' %}白方{% else %}黑方{% endif %}</strong><small id="top-role">對手</small></div>
 {% if board_error %}<p class="error" role="alert">{{ board_error }}</p>{% else %}
-<div class="board" id="chess-board" data-orientation="{{ game.player_color }}" data-player-color="{{ game.player_color }}" role="group" aria-label="目前西洋棋局面；點選格子可查看座標">
+<div class="board" id="chess-board" data-engine-start="{% url 'chess:game-engine-start' game.id %}" data-engine-lease="{% url 'chess:game-engine-lease' game.id %}" data-engine-analysis="{% url 'chess:game-engine-analysis' game.id %}" data-game-status="{{ game.status }}" data-move-url="{% url 'chess:game-move' game.id %}" data-fen="{{ game.current_fen }}" data-orientation="{{ game.player_color }}" data-player-color="{{ game.player_color }}" role="group" aria-label="目前西洋棋局面；點選格子可查看座標">
 {% for square in squares %}<button type="button" class="square{% if square.dark %} dark{% endif %}" data-coordinate="{{ square.coordinate }}" aria-label="{{ square.label }}" aria-pressed="false"><span class="rank" aria-hidden="true">{{ square.rank }}</span><span class="piece {{ square.color }}" aria-hidden="true">{{ square.symbol }}</span><span class="file" aria-hidden="true">{{ square.file }}</span></button>{% endfor %}
 </div>{% endif %}
 <div class="player"><span id="bottom-token" class="token {% if game.player_color == 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="bottom-player">{{ game.get_player_color_display }}</strong><small id="bottom-role">我方</small></div>
-{% if not board_error %}<div class="toolbar"><p id="selection" class="selection" role="status" aria-live="polite">點選格子可查看棋子與座標。</p><button class="outline" id="flip-board" type="button" hidden>↻ 翻轉棋盤</button></div>{% endif %}
+{% if not board_error %}<div class="toolbar">{% csrf_token %}<button type="button" id="claim-draw" data-url="{% url 'chess:game-claim-draw' game.id %}">宣告和棋</button><p id="selection" class="selection" role="status" aria-live="polite">點選格子可查看棋子與座標。</p><button class="outline" id="flip-board" type="button" hidden>↻ 翻轉棋盤</button></div>{% endif %}
 <noscript><p class="no-js">棋盤已顯示。啟用 JavaScript 後可翻轉棋盤及查看格子資訊。</p></noscript>
 </section>
 <aside class="aside">
 <section class="panel"><h2>對局資訊</h2><p class="turn">{% if game.status == 'finished' %}對局已結束{% else %}目前輪到：{{ side_to_move }}{% endif %}</p><dl class="facts"><div><dt>我方顏色</dt><dd>{{ game.get_player_color_display }}</dd></div><div><dt>對局結果</dt><dd>{{ game.get_result_display }}</dd></div><div><dt>房間代碼</dt><dd>{{ room.code }}</dd></div></dl><p class="explanation">棋盤依照儲存的局面顯示；預設將你的執棋方放在下方。翻轉棋盤只改變觀看方向。</p></section>
-<section class="panel"><h2>棋局分析</h2><div class="empty-icon" aria-hidden="true">♘</div><p class="explanation">棋盤已就緒。下一階段將加入棋步輸入、最佳應對與對手回應。</p><p class="notice">目前可查看局面與翻轉棋盤，尚未支援落子或引擎分析。</p></section>
+<section class="panel">
+<h2>棋局分析</h2>
+<p id="engine-status" role="status"{% if board_error or game.status != 'ongoing' %} hidden{% endif %}>Stockfish 啟動中…</p>
+<button id="engine-retry" type="button" hidden>重新啟動引擎</button>
+<p id="analysis-status" role="status">{% if game.status == 'finished' %}對局已結束，沒有建議走法。{% elif board_error or game.status != 'ongoing' %}這個局面無法分析。{% else %}等待引擎就緒。{% endif %}</p>
+<button id="analysis-retry" type="button" hidden>重試分析</button>
+<dl class="facts" id="analysis-result" hidden>
+<div><dt>最佳走法</dt><dd><span id="analysis-move"></span><p id="analysis-move-description" hidden></p></dd></div>
+<div><dt>局面評分（白方視角）</dt><dd id="analysis-score"></dd></div>
+</dl>
+</section>
 </aside></div>
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
-<script src="{% static 'chess/js/game_detail.js' %}"></script>
+<script src="{% static 'chess/js/game_detail.js' %}?v=4c6292ad0dff"></script>
 </body>
 </html>

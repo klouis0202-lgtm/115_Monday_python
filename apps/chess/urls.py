@@ -2,6 +2,8 @@ from django.urls import path
 from .views import RoomGroupListView, RoomGroupDetailView, RoomGroupCreateView, GameDetailView, GameCreateView, RoomCreateView, RoomDetailView, RoomListView
 from .views import room_list_data, delete_room, delete_group, group_options
 
+from .gameplay import engine_analysis, engine_lease, engine_start, game_claim_draw, game_move
+
 app_name = "chess"
 urlpatterns = [
     path('api/rooms/', room_list_data, name='room-list-data'),
@@ -12,6 +14,11 @@ urlpatterns = [
     path("group/", RoomGroupListView.as_view(), name="group-list"),
     path("group/<int:group_id>/", RoomGroupDetailView.as_view(), name="group-detail"),
     path("groups/create/", RoomGroupCreateView.as_view(), name="group-create"),
+    path("games/<int:game_id>/claim-draw/", game_claim_draw, name="game-claim-draw"),
+    path("games/<int:game_id>/engine/start/", engine_start, name="game-engine-start"),
+    path("games/<int:game_id>/engine/lease/", engine_lease, name="game-engine-lease"),
+    path("games/<int:game_id>/engine/analysis/", engine_analysis, name="game-engine-analysis"),
+    path("games/<int:game_id>/move/", game_move, name="game-move"),
     path("games/<int:game_id>/", GameDetailView.as_view(), name="game-detail"),
     path("rooms/", RoomListView.as_view(), name="room-list"),
     path("rooms/create/", RoomCreateView.as_view(), name="room-create"),

@@ -20,10 +20,25 @@ class RoomForm(forms.ModelForm):
         error_messages = {"code": {"unique": "這個房間代碼已被使用，請改用其他代碼。"}}
 
 
+class ModeRadio(forms.RadioSelect):
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        if value == "computer_black":
+            option["attrs"]["disabled"] = True
+        return option
+
+
 class GameForm(forms.ModelForm):
+    mode = forms.ChoiceField(label="對局模式", choices=[("both", "控制雙方"), ("computer_black", "電腦控制黑方（尚未開放）")], widget=ModeRadio, initial="both", required=False)
+
+    def clean_mode(self):
+        if self.cleaned_data["mode"] == "computer_black":
+            raise forms.ValidationError("電腦控制黑方尚未開放。")
+        return "both"
+
     class Meta:
         model = Game
-        fields = ("name", "player_color")
+        fields = ("name", "mode", "player_color")
         widgets = {"player_color": forms.RadioSelect(), "name": forms.TextInput(attrs={"placeholder": "例如：義大利開局練習"})}
 
     def __init__(self, *args, **kwargs):

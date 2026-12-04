@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 
@@ -53,6 +54,7 @@ INSTALLED_APPS = [
     'apps.core',
     "apps.chess",
     "apps.accounts",
+    "django_celery_beat",
 ]
 
 SITE_ID = 1
@@ -195,6 +197,40 @@ REDIS_DB = int(os.getenv("REDIS_DB", "1"))
 REDIS_USERNAME = os.getenv("REDIS_USERNAME") or None
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD") or None
 
+def build_redis_url(database: int) -> str:
+    """依目前 .env 的 Redis 設定建立 Celery 使用的連線 URL。"""
+    credentials = ""
+
+    if REDIS_PASSWORD:
+        password = quote(REDIS_PASSWORD, safe="")
+        if REDIS_USERNAME:
+            username = quote(REDIS_USERNAME, safe="")
+            credentials = f"{username}:{password}@"
+        else:
+            credentials = f":{password}@"
+
+    return f"redis://{credentials}{REDIS_HOST}:{REDIS_PORT}/{database}"
+
+
+CELERY_BROKER_DB = int(os.getenv("CELERY_BROKER_DB", "2"))
+CELERY_RESULT_DB = int(os.getenv("CELERY_RESULT_DB", "3"))
+
+# Broker 保存等待 Worker 處理的任務；Result Backend 保存任務狀態與結果。
+# 兩者都由同一份 REDIS_* 設定組成 URL，不在這裡寫帳密。
+CELERY_BROKER_URL = build_redis_url(CELERY_BROKER_DB)
+CELERY_RESULT_BACKEND = build_redis_url(CELERY_RESULT_DB)
+
+# 本課程的任務參數與結果使用 JSON，避免任意 Python 物件反序列化的風險。
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+
+# 與 Django 使用相同的時區；後續 Celery Beat 排程也會依此解讀時間。
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60
+
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
@@ -208,3 +244,6 @@ CACHES = {
         },
     }
 }
+
+STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", str(BASE_DIR / ".venv" / "stockfish" / "stockfish" / "stockfish-windows-x86-64-universal.exe") if os.name == "nt" else "stockfish")
+STOCKFISH_ANALYSIS_SECONDS = 1.0

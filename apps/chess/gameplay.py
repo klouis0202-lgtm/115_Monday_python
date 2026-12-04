@@ -1,0 +1,208 @@
+import json
+
+import chess
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
+from django.views.decorators.http import require_POST
+
+from .board import NAMES
+from .engine import EngineError, manager
+from .models import Game
+
+
+def saved_board(game):
+    board = chess.Board(game.history_fen)
+    for move in game.moves:
+        board.push_uci(move)
+    if board.fen() != chess.Board(game.current_fen).fen():
+        raise ValueError('Position mismatch')
+    return board
+
+
+def describe_move(board, move, san):
+    side, opponent = ('白方', '黑方') if board.turn == chess.WHITE else ('黑方', '白方')
+    origin = chess.square_name(move.from_square)
+    destination = chess.square_name(move.to_square)
+    if board.is_castling(move):
+        rank = origin[1]
+        if board.is_kingside_castling(move):
+            wing, rook_from, rook_to = '王翼', 'h', 'f'
+        else:
+            wing, rook_from, rook_to = '后翼', 'a', 'd'
+        parts = [
+            f'{side}進行{wing}易位',
+            f'王從 {origin} 走到 {destination}',
+            f'車從 {rook_from}{rank} 走到 {rook_to}{rank}',
+        ]
+    else:
+        piece = NAMES[chess.piece_symbol(board.piece_type_at(move.from_square))]
+        parts = [f'{side}的{piece}從 {origin} 走到 {destination}']
+        if board.is_en_passant(move):
+            captured_square = destination[0] + origin[1]
+            parts.append(f'吃掉 {captured_square} 的{opponent}兵（吃過路兵）')
+        elif (captured := board.piece_type_at(move.to_square)) is not None:
+            parts.append(f'吃掉{opponent}的{NAMES[chess.piece_symbol(captured)]}')
+        if move.promotion:
+            parts.append(f'升變為{NAMES[chess.piece_symbol(move.promotion)]}')
+    if san.endswith('#'):
+        parts.append('並將殺')
+    elif san.endswith('+'):
+        parts.append('並將軍')
+    return '，'.join(parts) + '。'
+
+
+@login_required
+@require_POST
+def game_move(request, game_id):
+    try:
+        data = json.loads(request.body)
+        move_text = data['move']
+        expected_fen = data['fen']
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+    with transaction.atomic():
+        game = get_object_or_404(Game.objects.select_for_update(), pk=game_id, room__owner=request.user)
+        if game.current_fen != expected_fen:
+            return JsonResponse({'error': 'stale_position'}, status=409)
+        if game.status != Game.Status.ONGOING:
+            return JsonResponse({'error': 'game_finished'}, status=400)
+        try:
+            board = saved_board(game)
+            move = chess.Move.from_uci(move_text)
+            if move not in board.legal_moves:
+                raise ValueError('Illegal move')
+            board.push(move)
+        except (ValueError, TypeError):
+            return JsonResponse({'error': 'invalid_move'}, status=400)
+        game.moves = [*game.moves, move.uci()]
+        game.current_fen = board.fen()
+        outcome = board.outcome()
+        if outcome:
+            game.status = Game.Status.FINISHED
+            game.result = outcome.result()
+        updated = Game.objects.filter(pk=game.pk, current_fen=expected_fen, status=Game.Status.ONGOING).update(
+            moves=game.moves, current_fen=game.current_fen, status=game.status, result=game.result
+        )
+        if not updated:
+            return JsonResponse({'error': 'stale_position'}, status=409)
+    return JsonResponse({'fen': game.current_fen, 'status': game.status, 'result': game.result})
+
+@login_required
+@require_POST
+def game_claim_draw(request, game_id):
+    with transaction.atomic():
+        game = get_object_or_404(Game.objects.select_for_update(), pk=game_id, room__owner=request.user)
+        if game.status != Game.Status.ONGOING:
+            return JsonResponse({'error': 'game_finished'}, status=400)
+        try:
+            board = saved_board(game)
+            if not board.can_claim_draw():
+                return JsonResponse({'error': 'draw_unavailable'}, status=400)
+        except ValueError:
+            return JsonResponse({'error': 'invalid_position'}, status=400)
+        game.status = Game.Status.FINISHED
+        game.result = Game.Result.DRAW
+        game.save(update_fields=['status', 'result'])
+    return JsonResponse({'status': game.status, 'result': game.result})
+
+
+
+@login_required
+@require_POST
+def engine_start(request, game_id):
+    get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    try:
+        token = manager.start(settings.STOCKFISH_PATH)
+    except EngineError:
+        return JsonResponse({'error': 'engine_unavailable'}, status=503)
+    leases = request.session.get('engine_leases', {})
+    leases[token] = game_id
+    request.session['engine_leases'] = leases
+    return JsonResponse({'token': token})
+
+
+@login_required
+@require_POST
+def engine_lease(request, game_id):
+    get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    try:
+        data = json.loads(request.body)
+        token = data['token']
+        action = data['action']
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+    leases = request.session.get('engine_leases', {})
+    if not isinstance(token, str) or leases.get(token) != game_id:
+        return JsonResponse({'error': 'invalid_lease'}, status=404)
+    if action == 'renew':
+        ok = manager.renew(token)
+    elif action == 'stop':
+        ok = manager.stop(token)
+        leases.pop(token, None)
+        request.session['engine_leases'] = leases
+    else:
+        return JsonResponse({'error': 'invalid_action'}, status=400)
+    return JsonResponse({'ok': ok}, status=200 if ok else 404)
+
+@login_required
+@require_POST
+def engine_analysis(request, game_id):
+    owned = Game.objects.filter(pk=game_id, room__owner=request.user)
+    game = get_object_or_404(owned)
+    try:
+        data = json.loads(request.body)
+        expected_fen = data['fen']
+        token = data.get('token')
+        if not isinstance(expected_fen, str) or (token is not None and not isinstance(token, str)):
+            raise ValueError
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return JsonResponse({'error': 'invalid_request'}, status=400)
+
+    if game.status == Game.Status.FINISHED:
+        return JsonResponse({'error': 'game_finished'}, status=409)
+    if game.current_fen != expected_fen:
+        return JsonResponse({'error': 'stale_position'}, status=409)
+    if not token:
+        return JsonResponse({'error': 'engine_not_ready'}, status=409)
+    if request.session.get('engine_leases', {}).get(token) != game_id:
+        return JsonResponse({'error': 'invalid_lease'}, status=404)
+    try:
+        board = saved_board(game)
+        if not board.is_valid() or game.status != Game.Status.ONGOING:
+            raise ValueError
+    except (ValueError, TypeError):
+        return JsonResponse({'error': 'invalid_position'}, status=409)
+    if board.is_game_over():
+        return JsonResponse({'error': 'game_finished'}, status=409)
+
+    try:
+        info = manager.analyse(token, board, settings.STOCKFISH_ANALYSIS_SECONDS)
+    except EngineError as exc:
+        code = str(exc)
+        status = {'invalid_lease': 404, 'analysis_busy': 409, 'analysis_timeout': 504}.get(code, 503)
+        return JsonResponse({'error': code}, status=status)
+
+    # Search runs outside a transaction. A move or draw can finish while the engine works.
+    if not owned.filter(
+        current_fen=expected_fen, history_fen=game.history_fen, moves=game.moves, status=Game.Status.ONGOING,
+    ).exists():
+        return JsonResponse({'error': 'stale_position'}, status=409)
+    variation = info.get('pv')
+    evaluation = info.get('score')
+    if not variation or variation[0] not in board.legal_moves or evaluation is None:
+        return JsonResponse({'error': 'analysis_unavailable'}, status=503)
+
+    move = variation[0]
+    score = evaluation.white()
+    mate = score.mate()
+    if mate == 0:
+        return JsonResponse({'error': 'analysis_unavailable'}, status=503)
+    scoring = {'mate': mate} if mate is not None else {'centipawn': score.score()}
+    san = board.san(move)
+    return JsonResponse({
+        'fen': expected_fen, 'san': san, 'uci': move.uci(),
+        'move_description': describe_move(board, move, san),
+    } | scoring)
