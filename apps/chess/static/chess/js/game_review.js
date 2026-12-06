@@ -206,6 +206,11 @@
   });
   openButton.hidden = false;
   pageStatus.textContent = status.textContent;
-  openReviewOnFirstView();
+  const notice = document.getElementById('move-notice');
+  if (notice?.dataset.kind === 'checkmate') {
+    notice.addEventListener('move-notice-closed', openReviewOnFirstView, {once: true});
+  } else {
+    openReviewOnFirstView();
+  }
   loadReview();
 })();

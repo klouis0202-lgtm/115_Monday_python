@@ -22,6 +22,7 @@ class MoveTest(TestCase):
         start = self.game.current_fen
         response = self.client.post(url, json.dumps({'move': 'e2e4', 'fen': start}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['move_notice'])
         after = response.json()['fen']
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e7e5', 'fen': start}), content_type='application/json').status_code, 409)
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e7e5', 'fen': after}), content_type='application/json').status_code, 200)
@@ -31,7 +32,9 @@ class MoveTest(TestCase):
     def test_illegal_move_and_other_user_are_rejected(self):
         url = reverse('chess:game-move', args=[self.game.pk])
         data = json.dumps({'move': 'e2e5', 'fen': self.game.current_fen})
-        self.assertEqual(self.client.post(url, data, content_type='application/json').status_code, 400)
+        response = self.client.post(url, data, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'error': 'invalid_move'})
         other = get_user_model().objects.create_user(username='other-mover')
         self.client.force_login(other)
         self.assertEqual(self.client.post(url, data, content_type='application/json').status_code, 404)
@@ -46,6 +49,7 @@ class MoveTest(TestCase):
             self.assertEqual(response.status_code, 200)
         self.game.refresh_from_db()
         self.assertEqual((self.game.status, self.game.result), ('finished', '0-1'))
+        self.assertEqual(response.json()['move_notice'], {'kind': 'checkmate', 'color': 'black'})
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e2e4', 'fen': self.game.current_fen}), content_type='application/json').status_code, 400)
 
     def test_claim_draw(self):
@@ -54,9 +58,27 @@ class MoveTest(TestCase):
         self.game.history_fen = '8/8/8/8/8/8/R6k/K7 w - - 100 51'
         self.game.current_fen = self.game.history_fen
         self.game.save()
-        self.assertEqual(self.client.post(url).status_code, 200)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json().get('move_notice'))
         self.game.refresh_from_db()
         self.assertEqual(self.game.result, '1/2-1/2')
+
+    def test_player_check_and_automatic_draw(self):
+        url = reverse('chess:game-move', args=[self.game.pk])
+        for halfmove, status, notice in [
+            (0, 'ongoing', {'kind': 'check', 'color': 'black'}),
+            (149, 'finished', None),
+        ]:
+            with self.subTest(halfmove=halfmove):
+                fen = f'7k/8/8/8/8/8/R7/K7 w - - {halfmove} 80'
+                self.game.history_fen = self.game.current_fen = fen
+                self.game.moves = []
+                self.game.save()
+                response = self.client.post(url, {'move': 'a2h2', 'fen': fen}, content_type='application/json')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()['status'], status)
+                self.assertEqual(response.json()['move_notice'], notice)
 
     def test_computer_turn_rejects_manual_move_and_eligible_draw(self):
         self.game.mode = 'computer'
@@ -89,6 +111,29 @@ class MoveTest(TestCase):
         response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
         self.assertContains(response, reverse('chess:game-move', args=[self.game.pk]))
         self.assertContains(response, '宣告和棋')
+
+    def test_saved_position_shows_checked_side_until_check_is_resolved(self):
+        fen = 'rnbqkbnr/ppp3pp/8/1B1ppp2/3PP3/2P5/PP3PPP/RNBQK1NR b KQkq - 1 4'
+        self.game.history_fen = self.game.current_fen = fen
+        self.game.save()
+        detail = reverse('chess:game-detail', args=[self.game.pk])
+        self.assertContains(self.client.get(detail), '黑方被將軍')
+
+        url = reverse('chess:game-move', args=[self.game.pk])
+        response = self.client.post(url, {'move': 'c7c6', 'fen': fen}, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        page = self.client.get(detail)
+        self.assertContains(page, '目前輪到：白方')
+        self.assertNotContains(page, '被將軍')
+
+    def test_finished_board_shows_game_over_without_check_status(self):
+        self.game.current_fen = '7k/6Q1/5K2/8/8/8/8/8 b - - 1 1'
+        self.game.status = Game.Status.FINISHED
+        self.game.result = Game.Result.WHITE_WIN
+        self.game.save()
+        page = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
+        self.assertContains(page, '對局已結束')
+        self.assertNotContains(page, '被將軍')
 
     def test_engine_start_failure_is_visible(self):
         url = reverse('chess:game-engine-start', args=[self.game.pk])
@@ -165,8 +210,9 @@ class MoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, [])
 
-    def test_board_script_uses_versioned_url(self):
+    def test_board_assets_use_versioned_urls(self):
         response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
-        asset = 'chess/js/game_detail.js'
-        digest = md5(Path(finders.find(asset)).read_bytes(), usedforsecurity=False).hexdigest()[:12]
-        self.assertContains(response, f'{asset}?v={digest}')
+        for asset in ['chess/js/game_detail.js', 'chess/css/game_detail.css']:
+            with self.subTest(asset=asset):
+                digest = md5(Path(finders.find(asset)).read_bytes(), usedforsecurity=False).hexdigest()[:12]
+                self.assertContains(response, f'{asset}?v={digest}')

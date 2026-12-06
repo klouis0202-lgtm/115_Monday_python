@@ -1,4 +1,7 @@
 """Render stored FEN as a board. This is display parsing, not move validation."""
+import chess
+
+
 SYMBOLS = {"k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟"}
 NAMES = {"k": "王", "q": "后", "r": "車", "b": "象", "n": "馬", "p": "兵"}
 
@@ -35,7 +38,11 @@ def board_context(fen, player_color):
         if player_color == "black":
             cells.reverse()
         turn_color = "white" if fields[1] == "w" else "black"
+        try:
+            side_in_check = chess.Board(fen).is_check()
+        except ValueError:
+            side_in_check = False
         return {"squares": cells, "board_error": "", "side_to_move": "白方" if turn_color == "white" else "黑方",
-                "turn_color": turn_color}
+                "turn_color": turn_color, "side_in_check": side_in_check}
     except (AttributeError, TypeError, ValueError):
         return {"squares": [], "board_error": "目前的局面資料無法顯示。請返回房間建立新對局，或請管理員檢查這筆紀錄。", "side_to_move": "無法判定"}

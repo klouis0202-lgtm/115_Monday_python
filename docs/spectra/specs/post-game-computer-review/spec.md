@@ -8,7 +8,7 @@ Help players understand how a completed game against Stockfish developed and whi
 
 ### Requirement: Review is available after computer play
 
-When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. The system SHALL restrict review access and generation to eligible games and their owners.
+When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. If that move shows a checkmate notification, the dialog SHALL open automatically after the notification closes. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. The system SHALL restrict review access and generation to eligible games and their owners.
 
 #### Scenario: Finished game opens while evaluation is pending
 
@@ -19,13 +19,14 @@ When game review is enabled, the system SHALL offer a post-game review dialog to
 
 - **WHEN** a successful player move, computer move, or draw claim changes an active game in either mode to finished
 - **THEN** the game page automatically opens the review dialog and shows the review's current status or the available trend chart
+- **AND** when a checkmate notification is shown, it closes before the review dialog opens
 
 ##### Example: Endings that open the dialog
 
 | Successful final action | Official result | Dialog |
 | --- | --- | --- |
-| Owner delivers White checkmate in control-both-sides mode | `1-0` | Opens once |
-| Black computer delivers checkmate in computer mode | `0-1` | Opens once |
+| Owner delivers White checkmate in control-both-sides mode | `1-0` | Opens once after the checkmate notification closes |
+| Black computer delivers checkmate in computer mode | `0-1` | Opens once after the checkmate notification closes |
 | Owner claims a valid threefold repetition in either mode | `1/2-1/2` | Opens once with no extra recorded move |
 
 #### Scenario: First visit to a finished game recovers a missed transition
@@ -51,54 +52,32 @@ When game review is enabled, the system SHALL offer a post-game review dialog to
 
 
 <!-- @trace
-source: fix-display-name-and-computer-analysis
+source: chess-check-notifications
 updated: 2026-12-06
 code:
-  - staticfiles/chess/css/game_review.css
-  - templates/account/display_name.html
-  - apps/accounts/signup.py
-  - apps/chess/review_views.py
-  - apps/chess/gameplay.py
-  - staticfiles/chess/js/game_detail.js.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/accounts/display_names.py
-  - apps/accounts/urls.py
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/templates/chess/room_list.html
-  - apps/accounts/views.py
-  - apps/chess/tasks.py
-  - README.md
-  - apps/chess/views.py
-  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
-  - apps/chess/review.py
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/chess/js/game_review.js.gz
+  - staticfiles/chess/js/game_review.8d6937466210.js
   - apps/chess/static/chess/js/game_detail.js
-  - staticfiles/chess/js/game_review.a32ccea60a80.js
-  - test_email_otp.py
-  - config/celery.py
-  - apps/chess/templates/chess/game_detail.html
-  - apps/accounts/forms.py
+  - staticfiles/chess/js/game_review.8d6937466210.js.gz
+  - staticfiles/chess/js/game_detail.17a6bff90da6.js
+  - staticfiles/chess/js/game_review.js
   - apps/chess/static/chess/js/game_review.js
-  - staticfiles/chess/css/game_review.css.gz
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css
-  - staticfiles/chess/js/game_detail.b16b981da481.js
-  - test_email_text.py
   - staticfiles/staticfiles.json
+  - staticfiles/chess/css/game_detail.db0ca029b02f.css
   - staticfiles/chess/js/game_detail.js
-  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
+  - apps/chess/static/chess/css/game_detail.css
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.17a6bff90da6.js.gz
+  - staticfiles/chess/js/game_review.js.gz
+  - staticfiles/chess/css/game_detail.css
+  - apps/chess/templates/chess/game_detail.html
+  - staticfiles/chess/css/game_detail.css.gz
+  - apps/chess/board.py
+  - staticfiles/chess/css/game_detail.db0ca029b02f.css.gz
+  - staticfiles/chess/js/game_detail.js.gz
 tests:
-  - apps/core/test_celery_bootstrap.py
-  - apps/chess/test_computer_moves.py
-  - apps/chess/test_review.py
-  - apps/chess/test_review_views.py
-  - apps/accounts/test_local_signup.py
+  - apps/chess/test_moves.py
   - apps/chess/test_game_review.cjs
-  - apps/chess/test_review_worker.py
-  - apps/chess/test_player_name_privacy.py
-  - apps/chess/test_review_page.py
-  - apps/chess/test_analysis.py
+  - apps/chess/test_computer_moves.py
 -->
 
 ---

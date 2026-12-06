@@ -40,7 +40,14 @@ def save_move(game, board, move):
     result = outcome.result() if outcome else game.result
     if not position.update(moves=moves, current_fen=fen, status=status, result=result):
         return JsonResponse({'error': 'stale_position'}, status=409)
-    return JsonResponse({'fen': fen, 'status': status, 'result': result})
+    move_notice = None
+    if outcome and outcome.termination == chess.Termination.CHECKMATE:
+        color = Game.Color.WHITE if outcome.winner == chess.WHITE else Game.Color.BLACK
+        move_notice = {'kind': 'checkmate', 'color': color}
+    elif outcome is None and board.is_check():
+        color = Game.Color.WHITE if board.turn == chess.WHITE else Game.Color.BLACK
+        move_notice = {'kind': 'check', 'color': color}
+    return JsonResponse({'fen': fen, 'status': status, 'result': result, 'move_notice': move_notice})
 
 
 def describe_move(board, move, san):

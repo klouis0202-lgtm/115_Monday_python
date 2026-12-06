@@ -237,3 +237,58 @@ tests:
   - apps/chess/test_moves.py
   - apps/chess/test_game_mode.py
 -->
+
+---
+### Requirement: Check and checkmate notifications during two-sided play
+
+After a saved move produces check or checkmate, the game page SHALL display one non-modal notification on the updated board page. The notification SHALL identify the checked side for check and the winning side for checkmate. While the page remains open, the notification SHALL close automatically after 2 seconds. The notification SHALL leave legal play available during check. The page SHALL display the notification once for the move that triggered it.
+
+#### Scenario: A move gives check
+
+- **WHEN** the player moves either side and the saved move puts the other side in check without ending the game
+- **THEN** the updated board page displays a notification naming the checked side and closes it automatically after 2 seconds if the page remains open
+- **AND** the notification allows legal replies during that time
+
+#### Scenario: A move gives checkmate
+
+- **WHEN** the player moves either side and the saved move ends the game by checkmate
+- **THEN** the updated board page displays only a checkmate notification naming the winner and closes it automatically after 2 seconds if the page remains open
+
+#### Scenario: An ordinary move or a draw
+
+- **WHEN** a saved move gives neither check nor checkmate, or the game ends in a draw
+- **THEN** the page displays no check or checkmate notification
+
+#### Scenario: The player reloads the board
+
+- **WHEN** the player reloads or reopens the game after its move notification has been shown
+- **THEN** the page does not repeat that notification
+
+<!-- @trace
+source: chess-check-notifications
+updated: 2026-12-06
+code:
+  - staticfiles/chess/js/game_review.8d6937466210.js
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.8d6937466210.js.gz
+  - staticfiles/chess/js/game_detail.17a6bff90da6.js
+  - staticfiles/chess/js/game_review.js
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/css/game_detail.db0ca029b02f.css
+  - staticfiles/chess/js/game_detail.js
+  - apps/chess/static/chess/css/game_detail.css
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.17a6bff90da6.js.gz
+  - staticfiles/chess/js/game_review.js.gz
+  - staticfiles/chess/css/game_detail.css
+  - apps/chess/templates/chess/game_detail.html
+  - staticfiles/chess/css/game_detail.css.gz
+  - apps/chess/board.py
+  - staticfiles/chess/css/game_detail.db0ca029b02f.css.gz
+  - staticfiles/chess/js/game_detail.js.gz
+tests:
+  - apps/chess/test_moves.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_computer_moves.py
+-->

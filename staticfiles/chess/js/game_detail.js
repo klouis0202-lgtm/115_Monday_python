@@ -12,8 +12,32 @@
 
   function refreshGame(result) {
     clearAnalysis();
-    if (result.status === 'finished') history.replaceState({...history.state, openGameReview: true}, '');
+    if (result.move_notice || result.status === 'finished') {
+      const state = {...history.state};
+      if (result.move_notice) state.pendingMoveNotice = {...result.move_notice, fen: result.fen};
+      if (result.status === 'finished') state.openGameReview = true;
+      history.replaceState(state, '');
+    }
     location.reload();
+  }
+
+  function showMoveNotice() {
+    const {pendingMoveNotice, ...state} = history.state ?? {};
+    if (!pendingMoveNotice) return;
+    history.replaceState(state, '');
+    const {fen, color, kind} = pendingMoveNotice;
+    if (fen !== board.dataset.fen || !['white', 'black'].includes(color)) return;
+    if (kind !== 'check' && kind !== 'checkmate') return;
+
+    const notice = document.getElementById('move-notice');
+    const side = color === 'white' ? '白方' : '黑方';
+    notice.dataset.kind = kind;
+    notice.textContent = kind === 'checkmate' ? `將死，${side}獲勝` : `${side}被將軍`;
+    setTimeout(() => {
+      notice.textContent = '';
+      delete notice.dataset.kind;
+      notice.dispatchEvent(new Event('move-notice-closed'));
+    }, 2000);
   }
 
   async function send(url, payload) {
@@ -261,6 +285,7 @@
   window.addEventListener('pageshow', event => {
     if (event.persisted) location.reload();
   });
+  showMoveNotice();
   startEngine();
   board.addEventListener('keydown', event => {
     const directions = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };

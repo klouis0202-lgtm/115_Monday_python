@@ -39,6 +39,7 @@ class ComputerMoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, ['e2e4'])
         self.assertEqual(response.json()['fen'], self.game.current_fen)
+        self.assertIsNone(response.json()['move_notice'])
         self.assertEqual(chess.Board(self.game.current_fen).turn, chess.BLACK)
 
     def test_reply_retries_on_saved_position_at_saved_strength(self):
@@ -71,11 +72,22 @@ class ComputerMoveTest(TestCase):
         self.game.current_fen = board.fen()
         self.game.save()
         with patch('apps.chess.gameplay.manager.play', return_value=chess.Move.from_uci('d8h4')) as play:
-            self.assertEqual(self.play().json()['result'], '0-1')
+            result = self.play().json()
+            self.assertEqual(result['result'], '0-1')
+            self.assertEqual(result['move_notice'], {'kind': 'checkmate', 'color': 'black'})
             self.game.refresh_from_db()
             self.assertEqual(self.play().json(), {'error': 'game_finished'})
         play.assert_called_once()
         self.assertEqual((self.game.status, self.game.moves[-1]), ('finished', 'd8h4'))
+
+    def test_computer_move_checks_white(self):
+        self.game.player_color = 'white'
+        self.game.history_fen = self.game.current_fen = 'k7/r7/8/8/8/8/8/7K b - - 0 1'
+        self.game.save()
+        with patch('apps.chess.gameplay.manager.play', return_value=chess.Move.from_uci('a7h7')):
+            response = self.play()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['move_notice'], {'kind': 'check', 'color': 'white'})
 
     def test_rejects_non_owner_wrong_lease_and_player_turn_before_search(self):
         with patch('apps.chess.gameplay.manager.play') as play:
