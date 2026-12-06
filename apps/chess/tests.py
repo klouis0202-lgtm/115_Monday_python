@@ -1,3 +1,4 @@
+from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.core.cache import cache
@@ -169,9 +170,11 @@ class ChessRoomTests(TestCase):
 
     def test_login_preserves_next(self):
         url = reverse("chess:room-create")
+        email = "owner@example.com"
+        EmailAddress.objects.create(user=self.owner, email=email, verified=True, primary=True)
         response = self.client.get(reverse("account_login"), {"next": url})
         self.assertContains(response, 'name="next"')
-        response = self.client.post(reverse("account_login"), {"login": "owner", "password": "Test-strong-92745", "next": url})
+        response = self.client.post(reverse("account_login"), {"login": email, "password": "Test-strong-92745", "next": url})
         self.assertRedirects(response, url)
 
     def test_admin_is_chess_only(self):

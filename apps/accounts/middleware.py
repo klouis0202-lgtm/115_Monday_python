@@ -15,6 +15,7 @@ class EmailVerificationMiddleware(MiddlewareMixin):
     verification_views = {
         "account_signup",
         "account_login",
+        "accounts:legacy_login",
         "account_email_verification_sent",
     }
 

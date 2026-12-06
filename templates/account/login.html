@@ -18,7 +18,8 @@
 <section class="intro" aria-labelledby="brand-title"><div class="eyebrow"><span class="dot" aria-hidden="true"></span>你的西洋棋分析空間</div><h1 id="brand-title">每一步思考，<br><span>都有更深的可能。</span></h1><p>回到你的棋盤，整理對局與練習，<br>從每一次選擇，看見下一步。</p><div class="visual" aria-hidden="true"><div class="orb"></div><span class="chess-piece">♞</span><span class="cross c1">＋</span><span class="cross c2">＋</span><span class="mini-caption">CHESS / ORACLE</span></div><div class="features"><span>個人房間</span><span>對局紀錄</span><span>群組管理</span></div></section>
 <section class="card" aria-labelledby="login-title"><div class="card-heading"><h2 id="login-title">歡迎回來</h2><span class="index">01 / 登入</span></div><p class="card-description">登入 ChessOracle，繼續你的棋局旅程。</p>
 {% for message in messages %}<div class="message" role="status">{{ message }}</div>{% endfor %}
-<form method="post" action="{% url 'account_login' %}">
+{% url 'account_login' as main_login_url %}
+<form method="post" action="{{ legacy_login_action|default:main_login_url }}">
 {% csrf_token %}
 {% if redirect_field_value %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">{% endif %}
 {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -30,6 +31,11 @@
 {% if form.remember.errors %}<div role="alert">{{ form.remember.errors }}</div>{% endif %}
 <button type="submit" class="submit"><span>登入帳號</span><span aria-hidden="true">→</span></button>
 </form>
+{% if legacy_login_action %}
+<p class="signup"><a href="{{ main_login_url }}{% if redirect_field_value %}?{{ redirect_field_name }}={{ redirect_field_value|urlencode }}{% endif %}">改用電子信箱登入</a></p>
+{% else %}
+<p class="signup"><a href="{% url 'accounts:legacy_login' %}{% if redirect_field_value %}?{{ redirect_field_name }}={{ redirect_field_value|urlencode }}{% endif %}">使用舊帳號的使用者名稱登入</a></p>
+{% endif %}
 {% get_providers as social_providers %}
 {% for provider in social_providers %}{% if provider.id == 'google' %}
 <div class="social-divider">或使用其他方式登入</div>

@@ -3,13 +3,15 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from allauth.account.models import EmailAddress
-from allauth.socialaccount.models import SocialApp
+from allauth.socialaccount.models import SocialAccount, SocialApp
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.sites.models import Site
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+
+from .models import UserProfile
 
 
 @override_settings(
@@ -19,7 +21,7 @@ from django.urls import reverse
 )
 class EmailVerificationTests(TestCase):
     email = "player@example.com"
-    password = "Sample-local-password-52"
+    password = "CedarNova52x"
 
     def setUp(self):
         cache.clear()
@@ -41,7 +43,6 @@ class EmailVerificationTests(TestCase):
                 "email": self.email,
                 "password1": self.password,
                 "password2": self.password,
-                "display_name": "Test player",
             },
         )
         self.assertRedirects(response, self.code_url, fetch_redirect_response=False)
@@ -56,6 +57,7 @@ class EmailVerificationTests(TestCase):
         EmailAddress.objects.create(
             user=user, email=self.email, primary=True, verified=verified
         )
+        UserProfile.objects.create(user=user, legacy_username_login=True)
         return user
 
     def _submit_code(self, code):
@@ -86,7 +88,7 @@ class EmailVerificationTests(TestCase):
     def test_verified_account_can_still_sign_in_without_a_code(self):
         user = self._create_local_account(verified=True)
         response = self.client.post(
-            self.login_url, {"login": user.username, "password": self.password}
+            reverse("accounts:legacy_login"), {"login": user.username, "password": self.password}
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.session[SESSION_KEY], str(user.pk))
@@ -162,7 +164,7 @@ class EmailVerificationTests(TestCase):
         self.assertEqual(self._submit_code(code).status_code, 302)
         self._assert_verified_and_signed_in()
 
-    def test_provider_verified_google_callback_does_not_send_a_local_code(self):
+    def _google_callback(self):
         app = SocialApp.objects.create(
             provider="google", name="Google", client_id="test-client", secret="test-secret"
         )
@@ -184,10 +186,19 @@ class EmailVerificationTests(TestCase):
                 },
             ),
         ):
-            callback = self.client.get(
+            return self.client.get(
                 reverse("google_callback"), {"state": state, "code": "test-code"}
             )
 
-        self.assertEqual(callback.status_code, 302)
+    def test_provider_verified_google_callback_does_not_send_a_local_code(self):
+        self.assertEqual(self._google_callback().status_code, 302)
         self._assert_verified_and_signed_in()
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_provider_verified_google_callback_links_the_existing_email_account(self):
+        existing = self._create_local_account(verified=True)
+        self.assertEqual(self._google_callback().status_code, 302)
+        self.assertEqual(self.client.session[SESSION_KEY], str(existing.pk))
+        self.assertEqual(SocialAccount.objects.get(provider="google").user_id, existing.pk)
+        self.assertEqual(get_user_model().objects.count(), 1)
         self.assertEqual(len(mail.outbox), 0)

@@ -14,6 +14,8 @@ class UserProfile(models.Model):
         blank=True,
         verbose_name="顯示名稱",
     )
+    private_username = models.CharField(max_length=254, blank=True, default="")
+    legacy_username_login = models.BooleanField(default=False)
 
     class Meta:
         verbose_name = "使用者個人資料"
@@ -21,3 +23,7 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return self.display_name or self.user.username
+
+
+class LegacyLoginCutover(models.Model):
+    last_user_id = models.PositiveBigIntegerField()

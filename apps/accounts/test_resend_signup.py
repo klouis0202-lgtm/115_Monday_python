@@ -21,7 +21,7 @@ from config.settings import base
 )
 class ResendSignupTests(TestCase):
     email = "signup@example.com"
-    password = "Test-signup-password-52"
+    password = "SunsetForge52"
 
     def signup(self):
         return self.client.post(
@@ -30,7 +30,6 @@ class ResendSignupTests(TestCase):
                 "email": self.email,
                 "password1": self.password,
                 "password2": self.password,
-                "display_name": "Test player",
             },
         )
 

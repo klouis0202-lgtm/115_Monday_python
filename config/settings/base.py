@@ -60,6 +60,7 @@ INSTALLED_APPS = [
 SITE_ID = 1
 
 SOCIALACCOUNT_AUTO_SIGNUP = True
+SOCIALACCOUNT_ADAPTER = "apps.accounts.social_adapter.SocialAccountAdapter"
 SOCIALACCOUNT_QUERY_EMAIL = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
@@ -88,13 +89,14 @@ MIDDLEWARE = [
 ]
 
 AUTHENTICATION_BACKENDS = [
+    "apps.accounts.legacy_login.LegacyLoginBackend",
     "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
 # 本地 Email + 密碼註冊欄位；mandatory 驗證時 Email 必須為必填。
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
-ACCOUNT_LOGIN_METHODS = {"email", "username"}
+ACCOUNT_LOGIN_METHODS = {"email"}
 
 # 註冊後必須完成 Email 驗證，並從驗證連結改為輸入 OTP。
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
@@ -109,6 +111,7 @@ ACCOUNT_EMAIL_VERIFICATION_BY_CODE_FORMAT = {
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = 10 * 60
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_MAX_ATTEMPTS = 3
 ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = 2
+ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
 
 
 LOGIN_REDIRECT_URL = "chess:room-list"
@@ -210,6 +213,10 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 
 ACCOUNT_SIGNUP_FORM_CLASS = "apps.accounts.forms.ProfileSignupForm"
+ACCOUNT_FORMS = {
+    "signup": "apps.accounts.signup.LocalSignupForm",
+    "reset_password": "apps.accounts.password_recovery.PasswordRecoveryForm",
+}
 
 
 REDIS_HOST = os.getenv("REDIS_HOST", "127.0.0.1")

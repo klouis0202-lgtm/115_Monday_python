@@ -16,7 +16,7 @@ def room_list_version(user_id):
 
 def room_list_key(user_id, version, group_id, query, page):
     parts = json.dumps([user_id, version, group_id, query, page], ensure_ascii=True)
-    return 'room-list:data:' + hashlib.sha256(parts.encode()).hexdigest()
+    return 'room-list:data:v2:' + hashlib.sha256(parts.encode()).hexdigest()
 
 
 def invalidate_room_lists(user_id):

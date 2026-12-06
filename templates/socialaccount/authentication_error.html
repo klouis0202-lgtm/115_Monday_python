@@ -1,0 +1,9 @@
+{% extends "allauth/layouts/base.html" %}
+
+{% block head_title %}第三方帳號登入失敗{% endblock %}
+
+{% block content %}
+  <h1>第三方帳號登入失敗</h1>
+  <p>請回到登入頁，使用同一個瀏覽器視窗重新開始登入。</p>
+  <p><a href="{% url 'account_login' %}">返回登入頁</a></p>
+{% endblock %}

@@ -10,6 +10,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 from django.views.decorators.http import require_POST
+
+from apps.accounts.display_names import public_display_name
+
 from .forms import GameForm, RoomForm, RoomGroupForm
 from .models import Game, Room, RoomGroup
 from .board import board_context
@@ -40,7 +43,7 @@ def room_list_data(request, group_id=None):
     page = paginator.page(min(page_number, paginator.num_pages))
     items = [{'id': room.pk, 'name': room.name, 'code': room.code,
               'detail_url': reverse('chess:room-detail', args=[room.pk]),
-              'owner_name': getattr(getattr(room.owner, 'profile', None), 'display_name', '') or room.owner.username,
+              'owner_name': public_display_name(room.owner),
               'group_name': room.group.name if room.group else None} for room in page]
     result = {'items': items, 'page': page.number, 'page_size': paginator.per_page,
               'total': paginator.count, 'total_pages': paginator.num_pages}
@@ -108,7 +111,7 @@ class RoomCreateView(LoginRequiredMixin, View):
 
 class RoomListView(LoginRequiredMixin, View):
     def get(self, request):
-        return render(request, "chess/room_list.html")
+        return render(request, "chess/room_list.html", {"player_name": public_display_name(request.user)})
 
 
 class RoomDetailView(LoginRequiredMixin, View):
@@ -118,7 +121,13 @@ class RoomDetailView(LoginRequiredMixin, View):
         games = room.games.all()
         if keyword:
             games = games.filter(Q(name__icontains=keyword) | Q(code__icontains=keyword))
-        return render(request, "chess/room_detail.html", {"room": room, "game_form": GameForm(), "games": games, "keyword": keyword})
+        return render(request, "chess/room_detail.html", {
+            "room": room,
+            "owner_name": public_display_name(room.owner),
+            "game_form": GameForm(),
+            "games": games,
+            "keyword": keyword,
+        })
 
 
 class GameCreateView(LoginRequiredMixin, View):
@@ -136,7 +145,12 @@ class GameCreateView(LoginRequiredMixin, View):
             else:
                 messages.success(request, "對局已建立，棋盤已準備完成。")
                 return redirect("chess:game-detail", game_id=game.id)
-        return render(request, "chess/room_detail.html", {"room": room, "game_form": form, "games": room.games.all()}, status=400)
+        return render(request, "chess/room_detail.html", {
+            "room": room,
+            "owner_name": public_display_name(request.user),
+            "game_form": form,
+            "games": room.games.all(),
+        }, status=400)
 
 
 class GameDetailView(LoginRequiredMixin, View):
