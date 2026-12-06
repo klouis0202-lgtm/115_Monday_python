@@ -104,3 +104,26 @@ class Game(models.Model):
 
     def __str__(self):
         return f"{self.name}｜{self.code}"
+
+
+class GameReview(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", "等待分析"
+        RUNNING = "running", "分析中"
+        COMPLETE = "complete", "分析完成"
+        RETRY = "retry", "可重試"
+        INVALID = "invalid", "棋譜無法分析"
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="reviews")
+    fingerprint = models.CharField(max_length=64)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.RETRY)
+    attempt = models.UUIDField(null=True)
+    expires_at = models.DateTimeField(null=True)
+    points = models.JSONField(default=dict)
+    assessments = models.JSONField(default=dict)
+    key_moves = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("game", "fingerprint"), name="unique_game_review_fingerprint"),
+        ]

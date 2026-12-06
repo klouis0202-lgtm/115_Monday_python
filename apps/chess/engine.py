@@ -71,10 +71,12 @@ class EngineManager:
             lease.expires_at = time.monotonic() + self.lease_seconds
             return True
 
-    def analyse(self, token, board, seconds):
+    def analyse(self, token, board, seconds, *, root_moves=None):
         def analyse_position(engine):
+            options = {} if root_moves is None else {'root_moves': root_moves}
             return engine.analyse(
                 board, chess.engine.Limit(time=seconds), info=chess.engine.INFO_SCORE | chess.engine.INFO_PV,
+                **options,
             )
 
         return self._search(token, analyse_position)

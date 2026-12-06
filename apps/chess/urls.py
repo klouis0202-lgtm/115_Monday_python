@@ -3,6 +3,7 @@ from .views import RoomGroupListView, RoomGroupDetailView, RoomGroupCreateView, 
 from .views import room_list_data, delete_room, delete_group, group_options
 
 from .gameplay import computer_move, engine_analysis, engine_lease, engine_start, game_claim_draw, game_move
+from .review_views import game_review
 
 app_name = "chess"
 urlpatterns = [
@@ -20,6 +21,7 @@ urlpatterns = [
     path("games/<int:game_id>/engine/analysis/", engine_analysis, name="game-engine-analysis"),
     path("games/<int:game_id>/engine/move/", computer_move, name="game-computer-move"),
     path("games/<int:game_id>/move/", game_move, name="game-move"),
+    path("games/<int:game_id>/review/", game_review, name="game-review"),
     path("games/<int:game_id>/", GameDetailView.as_view(), name="game-detail"),
     path("rooms/", RoomListView.as_view(), name="room-list"),
     path("rooms/create/", RoomCreateView.as_view(), name="room-create"),

@@ -5,6 +5,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
 <link rel="stylesheet" href="{% static 'chess/css/game_detail.css' %}">
+{% if show_game_review %}<link rel="stylesheet" href="{% static 'chess/css/game_review.css' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
 <body>
@@ -44,9 +45,11 @@
 {% endif %}
 </section>
 </aside></div>
+{% if show_game_review %}{% include 'chess/partials/game_review.html' %}{% endif %}
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
 <script src="{% static 'chess/js/game_detail.js' %}?v=a802cb8b2d6e"></script>
+{% if show_game_review %}<script src="{% static 'chess/js/game_review.js' %}" defer></script>{% endif %}
 </body>
 </html>

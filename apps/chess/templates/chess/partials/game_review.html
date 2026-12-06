@@ -1,0 +1,18 @@
+<section class="panel review" id="game-review" data-url="{% url 'chess:game-review' game.id %}" aria-labelledby="review-heading">
+  {% csrf_token %}
+  <h2 id="review-heading">賽後回顧</h2>
+  <p id="review-status" class="review-status" role="status">等待載入賽後分析…</p>
+  <button type="button" class="outline" id="review-retry" hidden>重試分析</button>
+  <figure class="review-figure" id="review-figure" hidden>
+    <figcaption id="review-legend">Stockfish 局勢評估 · 你執{{ game.get_player_color_display }} · 正分對你有利，負分對電腦有利。將殺評估顯示在走勢圖的上下緣。</figcaption>
+    <svg id="review-chart" width="100%" height="248" aria-labelledby="review-heading review-legend"></svg>
+    <div class="review-axis"><span>起始局面</span><span>實戰落子 →</span></div>
+    <p id="review-point" class="review-point" hidden></p>
+  </figure>
+  <section id="review-key-section" class="review-key-section" aria-labelledby="review-key-heading" hidden>
+    <h3 id="review-key-heading">關鍵步</h3>
+    <p id="review-empty" hidden>這局沒有符合條件的關鍵步。</p>
+    <ol id="review-key-moves" class="review-moves"></ol>
+  </section>
+  <noscript><p>啟用 JavaScript 可查看賽後回顧。</p></noscript>
+</section>

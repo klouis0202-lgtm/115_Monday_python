@@ -247,3 +247,6 @@ CACHES = {
 
 STOCKFISH_PATH = os.getenv("STOCKFISH_PATH", str(BASE_DIR / ".venv" / "stockfish" / "stockfish" / "stockfish-windows-x86-64-universal.exe") if os.name == "nt" else "stockfish")
 STOCKFISH_ANALYSIS_SECONDS = 1.0
+CHESS_GAME_REVIEW_ENABLED = os.getenv("CHESS_GAME_REVIEW_ENABLED", "true").lower() == "true"
+STOCKFISH_REVIEW_SECONDS = 0.2
+STOCKFISH_REVIEW_VERSION = os.getenv("STOCKFISH_REVIEW_VERSION", "1")
