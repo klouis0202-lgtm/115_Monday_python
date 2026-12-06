@@ -6,7 +6,9 @@ from django.conf import settings
 
 from .engine import EngineError, EngineManager
 from .models import Game, GameReview
-from .review import player_evaluation, replay_positions, review_board, review_fingerprint
+from .review import (
+    is_review_eligible, player_evaluation, replay_positions, review_board, review_fingerprint, review_perspective,
+)
 from .review_moments import assess_key_moves, build_key_moves
 from .review_store import claim_review, finish_review, save_review_progress
 
@@ -35,9 +37,10 @@ def analyse_game_review(review_id, attempt):
     deadline = monotonic() + REVIEW_RUN_SECONDS
     try:
         game = record.game
-        if (not settings.CHESS_GAME_REVIEW_ENABLED or game.mode != Game.Mode.COMPUTER
-                or game.status != Game.Status.FINISHED or review_fingerprint(game) != record.fingerprint):
+        if not is_review_eligible(game) or review_fingerprint(game) != record.fingerprint:
             return
+        computer_game = game.mode == Game.Mode.COMPUTER
+        perspective = review_perspective(game)
         try:
             board = review_board(game)
             outcome = board.outcome()
@@ -68,19 +71,20 @@ def analyse_game_review(review_id, attempt):
             key = str(index)
             if key in record.points:
                 continue
-            point = (terminal_evaluation(outcome, game.player_color) if index == end and outcome else
-                     player_evaluation(search(position).get('score'), game.player_color))
+            point = (terminal_evaluation(outcome, perspective) if index == end and outcome else
+                     player_evaluation(search(position).get('score'), perspective))
             if point is not None:
                 record.points[key] = point
                 checkpoint()
         if len(record.points) == end + 1:
-            assessed = assess_key_moves(board, record.points, game.player_color, record.assessments, search, checkpoint)
-            if assessed:
+            if not computer_game or assess_key_moves(
+                board, record.points, perspective, record.assessments, search, checkpoint,
+            ):
                 status = GameReview.Status.COMPLETE
     except EngineError as exc:
         logger.info('Chess review %s paused: %s', review_id, exc)
     finally:
         if token is not None:
             review_engine.stop(token)
-        key_moves = build_key_moves(board, record.points, record.assessments) if board is not None else None
+        key_moves = build_key_moves(board, record.points, record.assessments) if board is not None and computer_game else None
         finish_review(review_id, attempt, status, key_moves=key_moves)

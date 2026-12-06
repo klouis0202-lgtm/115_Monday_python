@@ -104,5 +104,15 @@ class ComputerMoveTest(TestCase):
         response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
         self.assertContains(response, 'data-computer-turn="true"')
         self.assertContains(response, '中級')
-        self.assertNotContains(response, 'id="analysis-result"')
+        self.assertContains(response, 'id="analysis-result" hidden')
+        self.assertContains(response, '電腦落子後將更新局面分析。')
         self.assertContains(response, 'id="claim-draw" disabled')
+
+    def test_computer_page_offers_position_analysis_on_player_turn(self):
+        self.game.player_color = Game.Color.WHITE
+        self.game.save(update_fields=['player_color'])
+        response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
+        analysis_url = reverse('chess:game-engine-analysis', args=[self.game.pk])
+        self.assertContains(response, f'data-engine-analysis="{analysis_url}"')
+        self.assertContains(response, 'data-computer-turn="false"')
+        self.assertContains(response, '局面評分（白方視角）')

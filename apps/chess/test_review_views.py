@@ -43,12 +43,32 @@ class GameReviewViewTest(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.assertEqual(self.client.post(self.url).status_code, 404)
         self.client.force_login(self.owner)
-        for mode, status in [(Game.Mode.BOTH, Game.Status.FINISHED), (Game.Mode.COMPUTER, Game.Status.ONGOING)]:
+        for mode, status in [(Game.Mode.BOTH, Game.Status.ONGOING), (Game.Mode.COMPUTER, Game.Status.ONGOING),
+                             (Game.Mode.BOTH, Game.Status.LEGACY), ('unknown', Game.Status.FINISHED)]:
             with self.subTest(mode=mode, status=status):
                 Game.objects.filter(pk=self.game.pk).update(mode=mode, status=status)
                 self.assertEqual(self.client.get(self.url).status_code, 404)
                 self.assertEqual(self.client.post(self.url).status_code, 404)
         self.assertFalse(GameReview.objects.exists())
+
+    @patch("apps.chess.tasks.analyse_game_review.apply_async")
+    def test_finished_control_both_sides_can_queue_review_and_load_completed_result(self, apply_async):
+        Game.objects.filter(pk=self.game.pk).update(mode=Game.Mode.BOTH)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"state": "idle", "result": "1/2-1/2", "points": [], "key_moves": []})
+        self.assertFalse(GameReview.objects.exists())
+
+        self.assertEqual(self.client.post(self.url).json()["state"], "queued")
+        review = GameReview.objects.get(game=self.game)
+        apply_async.assert_called_once_with(args=(review.pk, str(review.attempt)), retry=False)
+        points = [{"kind": "cp", "cp": 0}, {"kind": "cp", "cp": 120}, {"kind": "cp", "cp": -30}]
+        GameReview.objects.filter(pk=review.pk).update(
+            status=GameReview.Status.COMPLETE, points=dict(zip(("0", "1", "2"), points)),
+        )
+        self.assertEqual(self.client.get(self.url).json(), {
+            "state": "complete", "result": "1/2-1/2", "points": points, "key_moves": [],
+        })
 
     @override_settings(CHESS_GAME_REVIEW_ENABLED=False)
     def test_disabled_review_has_no_access_or_work(self):

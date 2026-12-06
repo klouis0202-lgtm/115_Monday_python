@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.core.paginator import Paginator
@@ -16,6 +15,7 @@ from apps.accounts.display_names import public_display_name
 from .forms import GameForm, RoomForm, RoomGroupForm
 from .models import Game, Room, RoomGroup
 from .board import board_context
+from .review import is_review_eligible
 from .room_cache import invalidate_room_lists, room_list_key, room_list_version
 
 
@@ -166,10 +166,7 @@ class GameDetailView(LoginRequiredMixin, View):
             game.mode == Game.Mode.COMPUTER and game.status == Game.Status.ONGOING
             and not context["board_error"] and context["turn_color"] != game.player_color
         )
-        context["show_game_review"] = (
-            settings.CHESS_GAME_REVIEW_ENABLED and game.mode == Game.Mode.COMPUTER
-            and game.status == Game.Status.FINISHED
-        )
+        context["show_game_review"] = is_review_eligible(game)
         return render(request, "chess/game_detail.html", context)
 
 

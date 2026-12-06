@@ -257,7 +257,7 @@ ChessOracle SHALL keep private signup usernames separate from player-facing disp
 
 #### Scenario: Room owner did not supply a private username
 
-- **WHEN** a new local account whose private username equals its full email creates a room
+- **WHEN** a new local account whose private username equals its full email creates a room without supplying a public name
 - **THEN** the room's creator label and room-list owner name display a neutral player name without the email
 
 ##### Example: Room data uses the display name
@@ -273,55 +273,54 @@ ChessOracle SHALL keep private signup usernames separate from player-facing disp
 
 
 <!-- @trace
-source: email-first-local-accounts
+source: fix-display-name-and-computer-analysis
 updated: 2026-12-06
 code:
-  - apps/chess/templates/chess/room_list.html
-  - templates/account/email/email_confirmation_signup_message.html
-  - templates/account/email/email_confirmation_message.html
-  - apps/accounts/social_adapter.py
-  - templates/account/email/email_confirmation_signup_message.txt
-  - apps/accounts/email_backend.py
-  - apps/accounts/migrations/0003_legacy_username_cutover.py
-  - apps/accounts/legacy_login.py
-  - apps/accounts/migrations/0002_account_identifiers.py
-  - templates/account/email/email_confirmation_signup_subject.txt
-  - apps/accounts/middleware.py
-  - apps/accounts/models.py
-  - apps/chess/views.py
-  - test_email_text.py
-  - templates/account/login.html
-  - apps/chess/tests.py
-  - .env.example
-  - apps/accounts/display_names.py
-  - apps/accounts/password_recovery.py
-  - test_email_otp.py
-  - templates/account/verification_email_unavailable.html
-  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.css
+  - templates/account/display_name.html
   - apps/accounts/signup.py
-  - apps/accounts/tests.py
-  - templates/account/confirm_password_reset_code.html
-  - templates/socialaccount/authentication_error.html
-  - templates/account/confirm_email_verification_code.html
-  - apps/chess/room_cache.py
-  - templates/account/email/verification_body.html
-  - apps/chess/templates/chess/room_detail.html
-  - templates/account/email/verification_body.txt
-  - config/urls.py
-  - templates/account/email/email_confirmation_message.txt
-  - templates/account/password_reset.html
-  - config/settings/base.py
-  - templates/account/email/email_confirmation_subject.txt
+  - apps/chess/review_views.py
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
+  - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/accounts/test_resend_signup.py
-  - apps/accounts/test_account_migration.py
-  - apps/accounts/test_local_login.py
-  - apps/chess/test_player_name_privacy.py
-  - apps/accounts/test_email_verification.py
-  - apps/accounts/test_password_recovery.py
-  - apps/accounts/test_email_templates.py
-  - apps/accounts/test_email_backend.py
+  - apps/core/test_celery_bootstrap.py
+  - apps/chess/test_computer_moves.py
+  - apps/chess/test_review.py
+  - apps/chess/test_review_views.py
   - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---
@@ -597,4 +596,90 @@ tests:
   - apps/accounts/test_email_templates.py
   - apps/accounts/test_email_backend.py
   - apps/accounts/test_local_signup.py
+-->
+
+---
+### Requirement: Local account owners can set a public display name
+
+ChessOracle SHALL accept an optional public display name at local signup and SHALL let an authenticated local account owner update their own public display name. It SHALL trim surrounding whitespace, apply the profile field's length limit, and reject a nonblank name that contains a full email address or equals the private username without regard to case. If the public display name is blank, ChessOracle SHALL use the neutral player label. A successful public name update SHALL be reflected by subsequent room pages and room-list responses, including previously cached listings.
+
+#### Scenario: A verified new account displays the submitted name
+
+- **GIVEN** a player submits ` 小棋 ` as the public display name and completes email verification
+- **WHEN** the player signs in and opens their room list and room
+- **THEN** the greeting, room creator label, and room-list `owner_name` show `小棋`
+
+#### Scenario: An existing account changes its neutral label
+
+- **GIVEN** a signed-in owner has a generated display name and a cached room list
+- **WHEN** the owner saves `小棋` using the room-list name settings
+- **THEN** the owner sees `小棋` in the greeting, creator label, and next room-list response
+
+#### Scenario: A submitted name would expose private data
+
+- **WHEN** a local signup or authenticated name update submits a public name that contains a full email address or equals the private username without regard to case
+- **THEN** the form identifies the public-name error and does not save it
+
+##### Example: Private identifier checks
+
+| Private username | Submitted public name | Expected result |
+| --- | --- | --- |
+| `quietrook` | `QuietRook` | Public-name error |
+| `quietrook` | `Rook <rook@example.com>` | Public-name error |
+| `quietrook` | `小棋` | Name accepted |
+
+#### Scenario: An unauthenticated visitor attempts to change a name
+
+- **WHEN** a visitor without a signed-in account submits a name update
+- **THEN** ChessOracle requires authentication and no account name changes
+
+<!-- @trace
+source: fix-display-name-and-computer-analysis
+updated: 2026-12-06
+code:
+  - staticfiles/chess/css/game_review.css
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
+  - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
+tests:
+  - apps/core/test_celery_bootstrap.py
+  - apps/chess/test_computer_moves.py
+  - apps/chess/test_review.py
+  - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->

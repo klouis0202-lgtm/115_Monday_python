@@ -9,11 +9,25 @@ from .gameplay import saved_board
 from .models import Game
 
 
+def is_review_eligible(game):
+    return (
+        settings.CHESS_GAME_REVIEW_ENABLED
+        and game.status == Game.Status.FINISHED
+        and game.mode in (Game.Mode.BOTH, Game.Mode.COMPUTER)
+    )
+
+
+def review_perspective(game):
+    return Game.Color.WHITE if game.mode == Game.Mode.BOTH else game.player_color
+
+
 def review_fingerprint(game):
     identity = (
-        game.history_fen, game.current_fen, game.moves, game.player_color, game.result,
+        game.history_fen, game.current_fen, game.moves, review_perspective(game), game.result,
         settings.STOCKFISH_PATH, settings.STOCKFISH_REVIEW_SECONDS, settings.STOCKFISH_REVIEW_VERSION,
     )
+    if game.mode == Game.Mode.BOTH:
+        identity += (Game.Mode.BOTH,)
     return hashlib.sha256(json.dumps(identity, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 

@@ -47,11 +47,50 @@ class PositionAnalysisTest(TestCase):
                 self.assertEqual(self.post(token=token).json(), {'error': code})
         self.analyse.assert_not_called()
 
-    def test_computer_game_cannot_request_analysis_with_its_own_lease(self):
-        Game.objects.filter(pk=self.game.pk).update(mode='computer', computer_strength='beginner')
+    def test_computer_turn_cannot_start_analysis(self):
+        Game.objects.filter(pk=self.game.pk).update(mode=Game.Mode.COMPUTER, player_color=Game.Color.BLACK)
         response = self.post()
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json(), {'error': 'invalid_mode'})
+        self.assertEqual(response.json(), {'error': 'wrong_turn'})
+        self.analyse.assert_not_called()
+
+    def test_player_can_analyze_their_side_in_a_computer_game(self):
+        cases = (
+            (Game.Color.WHITE, [], 'e2e4', 'e4', chess.WHITE, '白方的兵從 e2 走到 e4。', 75),
+            (Game.Color.BLACK, ['e2e4'], 'e7e5', 'e5', chess.BLACK, '黑方的兵從 e7 走到 e5。', -75),
+        )
+        for color, moves, uci, san, turn, description, expected_score in cases:
+            with self.subTest(color=color):
+                board = chess.Board()
+                for move in moves:
+                    board.push_uci(move)
+                self.game.current_fen = board.fen()
+                Game.objects.filter(pk=self.game.pk).update(
+                    mode=Game.Mode.COMPUTER, player_color=color, moves=moves, current_fen=board.fen(),
+                )
+                self.analyse.return_value = {
+                    'pv': [chess.Move.from_uci(uci)],
+                    'score': chess.engine.PovScore(chess.engine.Cp(75), turn),
+                }
+                response = self.post()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {
+                    'fen': self.game.current_fen, 'san': san, 'uci': uci,
+                    'move_description': description, 'centipawn': expected_score,
+                })
+                self.assertEqual(self.analyse.call_args.args[1].move_stack, board.move_stack)
+                self.game.refresh_from_db()
+                self.assertEqual(self.game.moves, moves)
+
+    def test_computer_game_requires_owner_lease_and_current_ongoing_position(self):
+        game = Game.objects.filter(pk=self.game.pk)
+        game.update(mode=Game.Mode.COMPUTER)
+        self.assertEqual(self.post(token='wrong-game').json(), {'error': 'invalid_lease'})
+        self.assertEqual(self.post(fen='stale').json(), {'error': 'stale_position'})
+        game.update(status=Game.Status.FINISHED, result=Game.Result.DRAW)
+        self.assertEqual(self.post().json(), {'error': 'game_finished'})
+        self.client.force_login(self.other)
+        self.assertEqual(self.post().status_code, 404)
         self.analyse.assert_not_called()
 
     def test_stale_fen_and_corrupt_history_are_rejected_before_search(self):
@@ -77,6 +116,13 @@ class PositionAnalysisTest(TestCase):
         self.assertEqual(response.json()['fen'], self.game.current_fen)
 
     def test_move_during_search_discards_result(self):
+        self.assert_move_during_search_discards_result()
+
+    def test_computer_game_move_during_search_discards_result(self):
+        Game.objects.filter(pk=self.game.pk).update(mode=Game.Mode.COMPUTER)
+        self.assert_move_during_search_discards_result()
+
+    def assert_move_during_search_discards_result(self):
         move_url = reverse('chess:game-move', args=[self.game.pk])
         def move_while_searching(*args):
             response = self.client.post(

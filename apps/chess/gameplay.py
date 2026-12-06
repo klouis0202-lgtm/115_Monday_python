@@ -212,7 +212,7 @@ def computer_move(request, game_id):
 def engine_analysis(request, game_id):
     owned = Game.objects.filter(pk=game_id, room__owner=request.user)
     game = get_object_or_404(owned)
-    if game.mode != Game.Mode.BOTH:
+    if game.mode not in (Game.Mode.BOTH, Game.Mode.COMPUTER):
         return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
         data = json.loads(request.body)
@@ -239,6 +239,8 @@ def engine_analysis(request, game_id):
         return JsonResponse({'error': 'invalid_position'}, status=409)
     if board.is_game_over():
         return JsonResponse({'error': 'game_finished'}, status=409)
+    if game.mode == Game.Mode.COMPUTER and not player_to_move(game, board):
+        return JsonResponse({'error': 'wrong_turn'}, status=409)
 
     try:
         info = manager.analyse(token, board, settings.STOCKFISH_ANALYSIS_SECONDS)

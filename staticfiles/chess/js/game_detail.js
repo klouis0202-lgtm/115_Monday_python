@@ -3,18 +3,23 @@
   if (!board) return;
   const flip = document.getElementById('flip-board');
   const selection = document.getElementById('selection');
-  const computerMode = Boolean(board.dataset.computerMove);
   const computerTurn = board.dataset.computerTurn === 'true';
   const gameOngoing = board.dataset.gameStatus === 'ongoing';
   flip.hidden = false;
   let selected = null;
   let busy = false;
   const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+  function refreshGame(result) {
+    clearAnalysis();
+    if (result.status === 'finished') history.replaceState({...history.state, openGameReview: true}, '');
+    location.reload();
+  }
+
   async function send(url, payload) {
     const response = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(payload)});
     if (!response.ok) throw new Error('無法完成操作，請確認走法或重新整理棋盤。');
-    clearAnalysis();
-    location.reload();
+    refreshGame(await response.json());
   }
   board.addEventListener('click', async event => {
     const cell = event.target.closest('.square');
@@ -45,8 +50,10 @@
     catch (error) { selection.textContent = error.message; busy = false; }
   });
   document.getElementById('claim-draw').addEventListener('click', async event => {
+    if (busy) return;
+    busy = true;
     try { await send(event.currentTarget.dataset.url, {}); }
-    catch (error) { selection.textContent = error.message; }
+    catch (error) { selection.textContent = error.message; busy = false; }
   });
   const engineStatus = document.getElementById('engine-status');
   const retry = document.getElementById('engine-retry');
@@ -69,7 +76,6 @@
   });
 
   function clearAnalysis() {
-    if (computerMode) return;
     analysisRequest++;
     analysisRetry.hidden = true;
     analysisResult.hidden = true;
@@ -87,20 +93,21 @@
       engine_not_ready: '引擎尚未就緒。',
       analysis_busy: '引擎正在處理另一筆分析。',
       stale_position: '局面已變更，請重新載入。',
+      wrong_turn: '棋局已更新，請重新載入。',
+      game_finished: '對局已結束，請重新載入。',
     };
     if (['analysis_timeout', 'engine_exited', 'invalid_lease', 'engine_not_ready', 'analysis_failed'].includes(code)) {
-      clearInterval(timer);
-      token = null;
+      resetEngineConnection();
       engineStatus.textContent = 'Stockfish 連線中斷';
     }
-    reloadForAnalysis = code === 'stale_position';
+    reloadForAnalysis = ['stale_position', 'wrong_turn', 'game_finished'].includes(code);
     analysisStatus.textContent = messages[code] || '局面分析失敗。';
     analysisRetry.textContent = reloadForAnalysis ? '重新載入局面' : '重試分析';
     analysisRetry.hidden = false;
   }
 
   async function analysePosition() {
-    if (pageHidden || board.dataset.gameStatus !== 'ongoing' || !token) return;
+    if (pageHidden || !gameOngoing || computerTurn || !token) return;
     clearAnalysis();
     const request = analysisRequest;
     const fen = board.dataset.fen;
@@ -174,7 +181,7 @@
       });
       const result = await response.json();
       if (pageHidden || token !== lease) return;
-      if (response.ok) location.reload();
+      if (response.ok) refreshGame(result);
       else showComputerFailure(result.error);
     } catch (_) {
       if (!pageHidden && token === lease) showComputerFailure();
@@ -184,12 +191,12 @@
   }
 
   async function startEngine() {
-    if (pageHidden || startingEngine || token || !gameOngoing || (computerMode && !computerTurn)) return;
+    if (pageHidden || startingEngine || token || !gameOngoing) return;
     startingEngine = true;
     clearAnalysis();
     retry.hidden = true;
     engineStatus.textContent = 'Stockfish 啟動中…';
-    if (analysisStatus) analysisStatus.textContent = '等待引擎就緒。';
+    if (!computerTurn) analysisStatus.textContent = '等待引擎就緒。';
     try {
       const response = await fetch(board.dataset.engineStart, {method: 'POST', headers: {'X-CSRFToken': csrf}});
       if (!response.ok) throw new Error();
@@ -212,16 +219,16 @@
           clearAnalysis();
           resetEngineConnection();
           engineStatus.textContent = 'Stockfish 連線中斷';
-          if (analysisStatus) analysisStatus.textContent = '引擎連線已失效，暫時無法分析。';
+          if (!computerTurn) analysisStatus.textContent = '引擎連線已失效，暫時無法分析。';
           retry.hidden = false;
         }
       }, 15000);
-      if (computerMode) playComputerMove();
+      if (computerTurn) playComputerMove();
       else analysePosition();
     } catch (_) {
       if (pageHidden) return;
       engineStatus.textContent = 'Stockfish 啟動失敗';
-      if (analysisStatus) analysisStatus.textContent = '引擎尚未就緒，暫時無法分析。';
+      if (!computerTurn) analysisStatus.textContent = '引擎尚未就緒，暫時無法分析。';
       retry.hidden = false;
     } finally {
       startingEngine = false;
@@ -238,7 +245,7 @@
 
   retry.addEventListener('click', () => {
     if (reloadForComputer) location.reload();
-    else if (computerMode && token) playComputerMove();
+    else if (computerTurn && token) playComputerMove();
     else startEngine();
   });
   analysisRetry?.addEventListener('click', () => {

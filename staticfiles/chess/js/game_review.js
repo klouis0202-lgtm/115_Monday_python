@@ -2,6 +2,8 @@
   const review = document.getElementById('game-review');
   if (!review) return;
 
+  const openButton = document.getElementById('open-game-review');
+  const pageStatus = document.getElementById('review-page-status');
   const status = document.getElementById('review-status');
   const retry = document.getElementById('review-retry');
   const figure = document.getElementById('review-figure');
@@ -10,6 +12,8 @@
   const keySection = document.getElementById('review-key-section');
   const empty = document.getElementById('review-empty');
   const moves = document.getElementById('review-key-moves');
+  const sides = review.dataset.perspective === 'white'
+    ? {player: '白方', opponent: '黑方'} : {player: '你方', opponent: '電腦'};
   const csrf = review.querySelector('[name=csrfmiddlewaretoken]').value;
   const svgNamespace = 'http://www.w3.org/2000/svg';
   const moveLabels = {
@@ -22,6 +26,23 @@
   let timer;
   let active = true;
   let requested = false;
+
+  function openReview() {
+    review.showModal();
+    if (latest && !figure.hidden) drawChart(latest.points, latest.key_moves);
+  }
+
+  function openReviewOnFirstView() {
+    const {openGameReview, reviewOpened, ...state} = history.state ?? {};
+    const key = `chess-review-seen:${review.dataset.url}`;
+    let seen = reviewOpened;
+    try { seen ||= sessionStorage.getItem(key) === '1'; } catch (_) { /* Keep the history entry as fallback. */ }
+    if (!openGameReview && seen) return;
+
+    openReview();
+    history.replaceState({...state, reviewOpened: true}, '');
+    try { sessionStorage.setItem(key, '1'); } catch (_) { /* History still tracks this page. */ }
+  }
 
   function svgElement(name, attributes, label) {
     const node = document.createElementNS(svgNamespace, name);
@@ -37,7 +58,7 @@
   function describePoint(point) {
     if (!point) return '此局面缺少評估';
     if (point.kind === 'terminal' && point.side === 'draw') return '實戰結果：和棋';
-    const side = point.side === 'player' ? '你方' : '電腦';
+    const side = sides[point.side];
     if (point.kind === 'terminal') return `實戰結果：${side}獲勝`;
     if (point.kind === 'mate') return `Stockfish 預測${side}可在 ${point.distance} 步內將殺`;
     return `Stockfish 評估 ${point.cp > 0 ? '+' : ''}${(point.cp / 100).toFixed(2)}`;
@@ -124,12 +145,12 @@
       invalid: '儲存的棋譜無法驗證，無法產生賽後回顧。',
       complete: '',
     };
-    status.textContent = message[data.state];
+    pageStatus.textContent = status.textContent = message[data.state];
     status.hidden = data.state === 'complete';
     retry.hidden = data.state !== 'retry';
     figure.hidden = evaluated === 0 || data.state === 'invalid';
-    if (!figure.hidden) drawChart(data.points, data.key_moves);
-    renderMoves(data.key_moves, data.state === 'complete');
+    if (review.open && !figure.hidden) drawChart(data.points, data.key_moves);
+    if (keySection) renderMoves(data.key_moves, data.state === 'complete');
   }
 
   async function loadReview(method = 'GET') {
@@ -151,7 +172,7 @@
     } catch (_) {
       if (!active) return;
       status.hidden = false;
-      status.textContent = '暫時無法載入賽後分析。';
+      pageStatus.textContent = status.textContent = '暫時無法載入賽後分析。';
       retry.hidden = false;
     } finally {
       requested = false;
@@ -160,6 +181,8 @@
     if (nextMethod) loadReview(nextMethod);
   }
 
+  openButton.addEventListener('click', openReview);
+  review.addEventListener('close', () => openButton.focus());
   retry.addEventListener('click', () => loadReview('POST'));
   chart.addEventListener('pointermove', event => {
     if (!latest || !geometry) return;
@@ -172,7 +195,7 @@
   });
   chart.addEventListener('pointerleave', () => { pointText.hidden = true; });
   new ResizeObserver(() => {
-    if (latest && !figure.hidden && chart.clientWidth !== geometry?.width) drawChart(latest.points, latest.key_moves);
+    if (review.open && latest && !figure.hidden && chart.clientWidth !== geometry?.width) drawChart(latest.points, latest.key_moves);
   }).observe(review);
   window.addEventListener('pagehide', () => { active = false; clearTimeout(timer); });
   window.addEventListener('pageshow', event => {
@@ -181,5 +204,8 @@
       loadReview();
     }
   });
+  openButton.hidden = false;
+  pageStatus.textContent = status.textContent;
+  openReviewOnFirstView();
   loadReview();
 })();

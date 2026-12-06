@@ -1,7 +1,11 @@
-.review { margin-top: 26px; }
+.review-actions { margin-top: 26px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.review-actions p { color: var(--muted); font-size: 13px; }
+.review { width: min(760px, calc(100% - 28px)); max-height: calc(100% - 28px); color: var(--ink); }
+.review::backdrop { background: #0c0913b8; }
+.review-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .review-status, .review-figure, .review-key-section { margin-top: 12px; }
 .review-status, .review-figure figcaption, .review-axis, .review-point { color: var(--muted); font-size: 13px; }
-.review .outline { margin-top: 10px; }
+#review-retry { margin-top: 10px; }
 .review-figure { margin-inline: 0; }
 #review-chart { display: block; overflow: visible; margin-top: 10px; }
 .review-grid { stroke: var(--line); }

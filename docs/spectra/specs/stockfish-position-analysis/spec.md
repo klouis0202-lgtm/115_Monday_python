@@ -8,7 +8,7 @@ Provide Stockfish analysis of the current position while the player controls bot
 
 ### Requirement: Analyze the current position
 
-In control-both-sides games, the system SHALL automatically analyze the saved current position after an engine becomes ready and after each successful move. It SHALL display the best legal move for the side to move in standard chess notation and SHALL NOT make the move automatically. The best-move and evaluation display SHALL be unavailable in computer games.
+In control-both-sides games, the system SHALL automatically analyze the saved current position once the engine is ready and after each successful move. In computer games, the system SHALL provide that same live analysis in the board sidebar during the player's turn, including after the computer's move. In either mode, the sidebar SHALL show the best legal move for the side to move in standard chess notation and its White-perspective position evaluation. Analysis SHALL NOT play the suggested move. During the computer's turn, the existing computer move flow SHALL play at the configured strength and the sidebar SHALL NOT show a recommendation for the computer's position.
 
 #### Scenario: Analyze when opening an ongoing game
 
@@ -24,46 +24,79 @@ In control-both-sides games, the system SHALL automatically analyze the saved cu
 #### Scenario: Analyze after a move
 
 - **WHEN** a player makes a legal move in a control-both-sides game and the engine is ready
-- **THEN** the page displays the best legal response for the new position
+- **THEN** the sidebar displays the best legal response and a White-perspective evaluation for the new position after either side moves
 
 #### Scenario: Finished game
 
-- **WHEN** the saved control-both-sides game is finished
-- **THEN** the page displays that analysis is unavailable for the finished game and displays no best move
+- **WHEN** the saved game is finished
+- **THEN** the page displays that live analysis is unavailable and displays no best move
 
-#### Scenario: Open a computer game
+#### Scenario: Open a computer game on the player's turn
 
-- **WHEN** the owner opens an ongoing computer game
-- **THEN** the page displays neither a suggested move nor a position evaluation
+- **WHEN** the owner opens an ongoing computer game on the player's turn and the engine becomes ready
+- **THEN** the sidebar shows a suggested move and evaluation for the saved position
+
+#### Scenario: A computer move returns the turn to the player
+
+- **WHEN** the computer plays a move and the game remains ongoing
+- **THEN** the sidebar shows a suggested move and evaluation for the resulting saved position during the player's turn
+
+##### Example: The player chooses Black
+
+- **GIVEN** the player chose Black and the computer is about to make White's opening move
+- **WHEN** the computer's opening move is saved
+- **THEN** the sidebar analyzes the resulting position and shows a legal Black move with a White-perspective evaluation
 
 
 <!-- @trace
-source: single-sided-chess-play
-updated: 2026-12-04
+source: fix-display-name-and-computer-analysis
+updated: 2026-12-06
 code:
-  - staticfiles/chess/js/game_detail.js
-  - apps/chess/urls.py
-  - apps/chess/views.py
+  - staticfiles/chess/css/game_review.css
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
   - apps/chess/gameplay.py
-  - apps/chess/migrations/0012_game_computer_strength.py
-  - apps/chess/board.py
-  - apps/chess/forms.py
   - staticfiles/chess/js/game_detail.js.gz
-  - staticfiles/staticfiles.json
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
+  - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
   - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
   - apps/chess/templates/chess/game_detail.html
-  - .gitattributes
-  - staticfiles/chess/js/game_detail.a802cb8b2d6e.js
-  - staticfiles/chess/js/game_detail.a802cb8b2d6e.js.gz
-  - apps/chess/engine.py
-  - apps/chess/templates/chess/room_detail.html
-  - apps/chess/models.py
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/chess/test_game_mode.py
-  - apps/chess/test_engine.py
-  - apps/chess/test_moves.py
-  - apps/chess/test_analysis.py
+  - apps/core/test_celery_bootstrap.py
   - apps/chess/test_computer_moves.py
+  - apps/chess/test_review.py
+  - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---
@@ -159,51 +192,73 @@ tests:
 ---
 ### Requirement: Analysis availability and authorization
 
-Only the game owner with an active engine lease SHALL request analysis of a control-both-sides game. The page SHALL show analysis progress and a retry control on failure or engine unavailability, and manual moves SHALL remain available in that mode.
+Only the game owner with an active engine lease SHALL be able to analyze an ongoing control-both-sides game or an ongoing computer game on the player's turn. The page SHALL show analysis progress and a retry control on failure or engine unavailability. Manual moves SHALL remain available when the owner is allowed to move.
 
 #### Scenario: Engine fails
 
-- **WHEN** analysis times out or the engine exits in a control-both-sides game
-- **THEN** the page reports failure, offers retry, and does not present stale analysis
+- **WHEN** analysis times out or the engine exits in a control-both-sides game or on the player's turn in a computer game
+- **THEN** the page reports failure, offers retry, does not present stale analysis, and continues to allow legal manual moves
 
 #### Scenario: Another user requests analysis
 
 - **WHEN** a user who does not own the game requests analysis
 - **THEN** the request is denied without exposing the position or launching a search
 
-#### Scenario: Direct analysis request for a computer game
+#### Scenario: Direct analysis request during the computer turn
 
-- **WHEN** the owner of a computer game requests analysis using an active lease
+- **WHEN** the owner of an ongoing computer game requests analysis with an active lease while it is the computer's turn
 - **THEN** the request is denied without returning a suggested move or starting an analysis search
 
 
 <!-- @trace
-source: single-sided-chess-play
-updated: 2026-12-04
+source: fix-display-name-and-computer-analysis
+updated: 2026-12-06
 code:
-  - staticfiles/chess/js/game_detail.js
-  - apps/chess/urls.py
-  - apps/chess/views.py
+  - staticfiles/chess/css/game_review.css
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
   - apps/chess/gameplay.py
-  - apps/chess/migrations/0012_game_computer_strength.py
-  - apps/chess/board.py
-  - apps/chess/forms.py
   - staticfiles/chess/js/game_detail.js.gz
-  - staticfiles/staticfiles.json
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
+  - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
   - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
   - apps/chess/templates/chess/game_detail.html
-  - .gitattributes
-  - staticfiles/chess/js/game_detail.a802cb8b2d6e.js
-  - staticfiles/chess/js/game_detail.a802cb8b2d6e.js.gz
-  - apps/chess/engine.py
-  - apps/chess/templates/chess/room_detail.html
-  - apps/chess/models.py
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/chess/test_game_mode.py
-  - apps/chess/test_engine.py
-  - apps/chess/test_moves.py
-  - apps/chess/test_analysis.py
+  - apps/core/test_celery_bootstrap.py
   - apps/chess/test_computer_moves.py
+  - apps/chess/test_review.py
+  - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---

@@ -1,6 +1,5 @@
 import logging
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -10,7 +9,7 @@ from kombu.exceptions import OperationalError
 from redis.exceptions import TimeoutError as RedisTimeout
 
 from .models import Game
-from .review import review_fingerprint
+from .review import is_review_eligible, review_fingerprint
 from .review_store import fail_queue, get_review, queue_review, review_state
 from .tasks import analyse_game_review
 
@@ -21,12 +20,9 @@ logger = logging.getLogger(__name__)
 @login_required
 @require_http_methods(["GET", "POST"])
 def game_review(request, game_id):
-    if not settings.CHESS_GAME_REVIEW_ENABLED:
+    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    if not is_review_eligible(game):
         raise Http404
-    game = get_object_or_404(
-        Game, pk=game_id, room__owner=request.user, mode=Game.Mode.COMPUTER,
-        status=Game.Status.FINISHED,
-    )
     fingerprint = review_fingerprint(game)
     if request.method == "POST":
         review, attempt = queue_review(game, fingerprint)

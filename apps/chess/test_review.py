@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import chess
 from chess.engine import Cp, Mate, PovScore
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from . import review
 
@@ -18,6 +18,19 @@ def recorded_game(moves=(), *, initial_fen=chess.STARTING_FEN, player_color='whi
 
 
 class ReviewTimelineTest(SimpleTestCase):
+    @override_settings(STOCKFISH_PATH='stockfish', STOCKFISH_REVIEW_SECONDS=1, STOCKFISH_REVIEW_VERSION='v')
+    def test_computer_review_fingerprint_stays_compatible_and_control_both_sides_is_separate(self):
+        game = SimpleNamespace(mode='computer', history_fen='root', current_fen='current', moves=['e2e4'],
+                               player_color='black', result='1/2-1/2')
+        computer_fingerprint = 'f240f1c6f441d03530577a0ca3ebaafb5036165516af22a0850c8c500777ff1c'
+        self.assertEqual(review.review_fingerprint(game), computer_fingerprint)
+
+        game.mode = 'both'
+        control_fingerprint = review.review_fingerprint(game)
+        self.assertNotEqual(control_fingerprint, computer_fingerprint)
+        game.player_color = 'white'
+        self.assertEqual(review.review_fingerprint(game), control_fingerprint)
+
     def test_timeline_includes_the_start_and_both_sides(self):
         game = recorded_game(('e2e4', 'e7e5'))
         positions = [

@@ -7,70 +7,114 @@ Help players understand how a completed game against Stockfish developed and whi
 ## Requirements
 
 ### Requirement: Review is available after computer play
-The system SHALL offer a post-game review to the owner of a finished computer game. The recorded board and result SHALL remain available while review is pending or unavailable. The system SHALL restrict review access and generation to eligible games and their owners.
+
+When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. The system SHALL restrict review access and generation to eligible games and their owners.
 
 #### Scenario: Finished game opens while evaluation is pending
 
 - **WHEN** the owner opens a finished computer game before its review is ready
 - **THEN** the page shows the saved board and result and indicates that review is pending
 
+#### Scenario: A completed game opens its review automatically
+
+- **WHEN** a successful player move, computer move, or draw claim changes an active game in either mode to finished
+- **THEN** the game page automatically opens the review dialog and shows the review's current status or the available trend chart
+
+##### Example: Endings that open the dialog
+
+| Successful final action | Official result | Dialog |
+| --- | --- | --- |
+| Owner delivers White checkmate in control-both-sides mode | `1-0` | Opens once |
+| Black computer delivers checkmate in computer mode | `0-1` | Opens once |
+| Owner claims a valid threefold repetition in either mode | `1/2-1/2` | Opens once with no extra recorded move |
+
+#### Scenario: First visit to a finished game recovers a missed transition
+
+- **WHEN** the owner first opens a finished game in the current tab without having received its terminal action response
+- **THEN** the review dialog opens with the current review status or trend chart, and reloading the page after dismissing the dialog leaves it closed
+
+#### Scenario: Review finishes while the dialog is open
+
+- **GIVEN** the dialog is open while the review is still processing
+- **WHEN** the review becomes available
+- **THEN** the dialog shows the trend chart from the starting position through both sides' recorded moves without requiring another click
+
+#### Scenario: Review dialog can be dismissed and reopened
+
+- **WHEN** the owner dismisses the review dialog or returns to a previously finished computer game
+- **THEN** the saved board and official result are accessible and the owner can open the review dialog again from the game page
+
 #### Scenario: Review requested outside its scope
 
-- **WHEN** a non-owner requests a review, or the owner requests one for an ongoing game or a game in another mode
+- **WHEN** a non-owner requests a review, or the owner requests one for an ongoing or legacy game
 - **THEN** the system exposes no review and starts no review work
 
 
 <!-- @trace
-source: post-game-computer-review
+source: fix-display-name-and-computer-analysis
 updated: 2026-12-06
 code:
-  - apps/chess/static/chess/js/game_review.js
-  - apps/chess/models.py
-  - staticfiles/chess/css/game_review.css.gz
-  - apps/chess/review_views.py
-  - apps/chess/review_moments.py
-  - apps/chess/review_store.py
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/urls.py
-  - apps/chess/views.py
-  - config/settings/base.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/chess/migrations/0013_game_review.py
-  - staticfiles/chess/js/game_review.358a55d5d927.js.gz
   - staticfiles/chess/css/game_review.css
-  - staticfiles/chess/js/game_review.js.gz
-  - README.md
-  - apps/chess/review.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/game_review.358a55d5d927.js
-  - apps/chess/templates/chess/game_detail.html
-  - apps/chess/engine.py
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
   - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/chess/test_review_moments.py
-  - apps/chess/test_review_page.py
-  - apps/chess/test_review_worker.py
+  - apps/core/test_celery_bootstrap.py
+  - apps/chess/test_computer_moves.py
   - apps/chess/test_review.py
-  - apps/chess/test_review_store.py
   - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---
 ### Requirement: Timeline plots evaluations from the player's side
-The system SHALL provide an ordered timeline from the starting position through both sides' actual moves. Positive numeric evaluations favor the player and negative evaluations favor the computer. The system SHALL preserve mate direction and distance separately from centipawn values and distinguish a predicted mate from a recorded ending.
+
+The system SHALL provide an ordered timeline from the starting position through both sides' actual moves. In computer mode, positive numeric evaluations SHALL favor the player and negative evaluations SHALL favor the computer. In control-both-sides mode, positive numeric evaluations SHALL favor White and negative evaluations SHALL favor Black. The chart legend and mate and terminal labels SHALL identify the sides according to the mode, independently of the board orientation. The system SHALL preserve mate direction and distance separately from centipawn values and distinguish a predicted mate from a recorded ending.
 
 #### Scenario: Player is Black
 
-- **WHEN** the engine reports a White-perspective score of +120 centipawns after a move in a game where the player is Black
+- **WHEN** the engine reports a White-perspective score of +120 centipawns after a move in a computer game where the player is Black
 - **THEN** that position appears at -120 centipawns in the player's timeline
 
 #### Scenario: Timeline includes both sides
 
 - **WHEN** a replayable game is analyzed from its recorded starting position
-- **THEN** the timeline contains the starting position and one position for each actual move in order, including computer moves
+- **THEN** the timeline contains the starting position and one position for each actual move in order, including computer moves in computer mode
 
 ##### Example: White opens and Black replies
 
@@ -80,7 +124,7 @@ The system SHALL provide an ordered timeline from the starting position through 
 
 #### Scenario: Mate prediction and checkmate
 
-- **WHEN** the engine evaluates a nonterminal position as a forced mate and the game later ends in checkmate
+- **WHEN** the engine evaluates a nonterminal position as a forced mate and the computer game later ends in checkmate
 - **THEN** the earlier position carries the predicted mate direction and distance, while the last position records the actual winner and ending
 
 ##### Example: The player is predicted to be mated
@@ -94,48 +138,73 @@ The system SHALL provide an ordered timeline from the starting position through 
 - **WHEN** the recorded result is a claimed draw and the last position has an engine evaluation
 - **THEN** the review displays the draw result and retains the actual last position's evaluation without adding a move
 
+#### Scenario: Control-both-sides review keeps a White perspective
+
+- **WHEN** an owner reviews a finished control-both-sides game
+- **THEN** the chart labels positive scores as White's advantage and negative scores as Black's advantage, labels mate and wins by chess color, and keeps the same scores after a board flip
+
+##### Example: White advantage followed by a Black win
+
+- **GIVEN** a recorded position is evaluated as +120 centipawns from White's perspective and Black later delivers checkmate
+- **WHEN** the owner opens the review with Black at the bottom of the board
+- **THEN** the earlier point reads +120 for White and the final point records a Black win
+
 
 <!-- @trace
-source: post-game-computer-review
+source: fix-display-name-and-computer-analysis
 updated: 2026-12-06
 code:
-  - apps/chess/static/chess/js/game_review.js
-  - apps/chess/models.py
-  - staticfiles/chess/css/game_review.css.gz
-  - apps/chess/review_views.py
-  - apps/chess/review_moments.py
-  - apps/chess/review_store.py
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/urls.py
-  - apps/chess/views.py
-  - config/settings/base.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/chess/migrations/0013_game_review.py
-  - staticfiles/chess/js/game_review.358a55d5d927.js.gz
   - staticfiles/chess/css/game_review.css
-  - staticfiles/chess/js/game_review.js.gz
-  - README.md
-  - apps/chess/review.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/game_review.358a55d5d927.js
-  - apps/chess/templates/chess/game_detail.html
-  - apps/chess/engine.py
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
   - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/chess/test_review_moments.py
-  - apps/chess/test_review_page.py
-  - apps/chess/test_review_worker.py
+  - apps/core/test_celery_bootstrap.py
+  - apps/chess/test_computer_moves.py
   - apps/chess/test_review.py
-  - apps/chess/test_review_store.py
   - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---
 ### Requirement: Only key moves receive markers and explanations
-The system SHALL select the player's analysis-supported major blunders and other moves by either side with evidence of a material shift, an opportunity converted, a consequential defense, or a decisive recorded outcome. It SHALL use the same selected moves for chart markers and the list beneath the chart. Each entry SHALL give the actual move number, side, SAN and an explanation of its impact, distinguishing recorded events from engine assessments. The system SHALL generate move explanations only for selected moves.
+
+In computer mode, the system SHALL select the player's analysis-supported major blunders and other moves by either side with evidence of a material shift, an opportunity converted, a consequential defense, or a decisive recorded outcome. It SHALL use the same selected moves for chart markers and the list beneath the chart. Each entry SHALL give the actual move number, side, SAN and an explanation of its impact, distinguishing recorded events from engine assessments. The system SHALL generate move explanations only for selected moves. The control-both-sides review SHALL provide the timeline without player-versus-computer key-move analysis.
 
 #### Scenario: Computer move creates an opportunity
 
@@ -160,41 +229,54 @@ The system SHALL select the player's analysis-supported major blunders and other
 
 
 <!-- @trace
-source: post-game-computer-review
+source: fix-display-name-and-computer-analysis
 updated: 2026-12-06
 code:
-  - apps/chess/static/chess/js/game_review.js
-  - apps/chess/models.py
-  - staticfiles/chess/css/game_review.css.gz
-  - apps/chess/review_views.py
-  - apps/chess/review_moments.py
-  - apps/chess/review_store.py
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/urls.py
-  - apps/chess/views.py
-  - config/settings/base.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/chess/migrations/0013_game_review.py
-  - staticfiles/chess/js/game_review.358a55d5d927.js.gz
   - staticfiles/chess/css/game_review.css
-  - staticfiles/chess/js/game_review.js.gz
-  - README.md
-  - apps/chess/review.py
-  - staticfiles/chess/css/game_review.ea0316f45209.css
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/game_review.358a55d5d927.js
-  - apps/chess/templates/chess/game_detail.html
-  - apps/chess/engine.py
+  - templates/account/display_name.html
+  - apps/accounts/signup.py
+  - apps/chess/review_views.py
+  - apps/chess/gameplay.py
+  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/accounts/display_names.py
+  - apps/accounts/urls.py
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/templates/chess/room_list.html
+  - apps/accounts/views.py
   - apps/chess/tasks.py
+  - README.md
+  - apps/chess/views.py
+  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
+  - apps/chess/review.py
+  - staticfiles/chess/js/game_review.js
+  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/js/game_detail.js
+  - staticfiles/chess/js/game_review.a32ccea60a80.js
+  - test_email_otp.py
+  - config/celery.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/accounts/forms.py
+  - apps/chess/static/chess/js/game_review.js
+  - staticfiles/chess/css/game_review.css.gz
+  - staticfiles/chess/css/game_review.d48dcef8dd99.css
+  - staticfiles/chess/js/game_detail.b16b981da481.js
+  - test_email_text.py
+  - staticfiles/staticfiles.json
+  - staticfiles/chess/js/game_detail.js
+  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/chess/test_review_moments.py
-  - apps/chess/test_review_page.py
-  - apps/chess/test_review_worker.py
+  - apps/core/test_celery_bootstrap.py
+  - apps/chess/test_computer_moves.py
   - apps/chess/test_review.py
-  - apps/chess/test_review_store.py
   - apps/chess/test_review_views.py
+  - apps/accounts/test_local_signup.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_review_page.py
+  - apps/chess/test_analysis.py
 -->
 
 ---
