@@ -1,0 +1,14 @@
+{% extends "allauth/layouts/base.html" %}
+
+{% block head_title %}暫時無法寄出驗證信{% endblock %}
+
+{% block content %}
+  <h1>暫時無法寄出驗證信</h1>
+  {% if can_return_to_code %}
+    <p>如果你已收到驗證碼，可以回驗證頁輸入。也可以稍後再要求重寄。</p>
+    <p><a href="{% url 'account_email_verification_sent' %}">回驗證頁</a></p>
+  {% else %}
+    <p>請稍後回到登入頁，用你的 Email 和密碼重新開始驗證。</p>
+  {% endif %}
+  <p><a href="{% url 'account_login' %}">回登入頁</a></p>
+{% endblock %}

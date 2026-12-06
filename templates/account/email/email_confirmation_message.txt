@@ -1,0 +1,1 @@
+{% include "account/email/verification_body.txt" with heading="驗證你的信箱" code=code activate_url=activate_url only %}

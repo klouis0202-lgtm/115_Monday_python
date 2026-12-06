@@ -84,6 +84,7 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "apps.accounts.middleware.EmailVerificationMiddleware",
 ]
 
 AUTHENTICATION_BACKENDS = [
@@ -91,7 +92,24 @@ AUTHENTICATION_BACKENDS = [
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
-ACCOUNT_EMAIL_VERIFICATION = "none"
+# 本地 Email + 密碼註冊欄位；mandatory 驗證時 Email 必須為必填。
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+ACCOUNT_LOGIN_METHODS = {"email", "username"}
+
+# 註冊後必須完成 Email 驗證，並從驗證連結改為輸入 OTP。
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+
+# OTP 安全規則。
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_FORMAT = {
+    "numeric": True,
+    "length": 6,
+    "dashed": False,
+}
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = 10 * 60
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_MAX_ATTEMPTS = 3
+ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = 2
+
 
 LOGIN_REDIRECT_URL = "chess:room-list"
 LOGOUT_REDIRECT_URL = "chess:room-list"
@@ -182,11 +200,14 @@ STORAGES = {
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# Django 與 allauth 郵件統一使用 Resend HTTP API。
+EMAIL_BACKEND = "apps.accounts.email_backend.ResendEmailBackend"
+RESEND_API_KEY = os.environ["RESEND_API_KEY"]
+EMAIL_TIMEOUT = 20
+
+DEFAULT_FROM_EMAIL = os.environ["RESEND_FROM_EMAIL"]
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
 
 ACCOUNT_SIGNUP_FORM_CLASS = "apps.accounts.forms.ProfileSignupForm"
 

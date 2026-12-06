@@ -1,0 +1,65 @@
+{% extends "allauth/layouts/base.html" %}
+
+{% block head_title %}驗證你的信箱{% endblock %}
+
+{% block extra_head %}
+  <style>
+    .verification-address {color:var(--ink);overflow-wrap:anywhere}
+    .verification-actions {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}
+    .account-shell .verification-secondary {background:#21192b;color:var(--accent)}
+    .verification-change {margin-top:20px}
+  </style>
+{% endblock %}
+
+{% block content %}
+  {% url 'account_email_verification_sent' as verification_url %}
+  <h1>驗證你的信箱</h1>
+  <p>驗證碼會寄到 <strong class="verification-address">{{ email }}</strong>。請在本次驗證開始後 10 分鐘內輸入。</p>
+
+  <form method="post" action="{{ verification_url }}">
+    {% csrf_token %}
+    {{ redirect_field }}
+    {{ verify_form.non_field_errors }}
+    <label for="{{ verify_form.code.id_for_label }}">驗證碼</label>
+    {{ verify_form.code }}
+    {{ verify_form.code.errors }}
+    <div class="verification-actions">
+      <button type="submit">驗證信箱</button>
+      {% if can_resend %}
+        <button type="submit" class="verification-secondary" form="verification-resend">重新寄送驗證碼</button>
+      {% endif %}
+      {% if cancel_url %}
+        <a href="{{ cancel_url }}">取消</a>
+      {% else %}
+        <button type="submit" class="verification-secondary" form="verification-cancel">取消並回到登入</button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if can_resend %}
+    <form id="verification-resend" method="post" action="{{ verification_url }}" hidden>
+      {% csrf_token %}
+      {{ redirect_field }}
+      <input type="hidden" name="action" value="resend">
+    </form>
+  {% endif %}
+
+  {% if not cancel_url %}
+    <form id="verification-cancel" method="post" action="{% url 'account_logout' %}" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'account_login' %}">
+    </form>
+  {% endif %}
+
+  {% if can_change %}
+    <details class="verification-change"{% if change_form.errors %} open{% endif %}>
+      <summary>改用其他信箱</summary>
+      <form method="post" action="{{ verification_url }}">
+        {% csrf_token %}
+        {{ redirect_field }}
+        {{ change_form.as_p }}
+        <button type="submit" name="action" value="change">更新信箱</button>
+      </form>
+    </details>
+  {% endif %}
+{% endblock %}

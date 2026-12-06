@@ -1,0 +1,56 @@
+## Purpose
+
+Account email verification proves control of a mailbox before local password access and presents a consistent ChessOracle experience.
+
+## ADDED Requirements
+
+### Requirement: Verify email before local password access
+
+ChessOracle SHALL require an allauth email verification code before a new local account or an existing unverified local account gains authenticated access. The code SHALL consist of six digits and expire after 600 seconds. Each verification flow SHALL enforce a maximum of three incorrect attempts and two user-requested resends under the configured allauth limits.
+
+#### Scenario: Successful local signup
+
+- **WHEN** a user submits valid local registration details
+- **THEN** ChessOracle sends a verification code and shows the code entry page without granting authenticated access
+- **AND** submitting the current valid code verifies the mailbox and completes the pending sign-in
+
+#### Scenario: Existing account requires verification
+
+- **WHEN** an existing account with an unverified mailbox signs in with a correct local password
+- **THEN** ChessOracle requires the mailbox verification flow before granting access
+
+#### Scenario: Incorrect or expired code
+
+- **WHEN** an unverified user submits an incorrect or expired code
+- **THEN** the flow does not verify the mailbox or grant authenticated access and explains the permitted next step
+- **AND** a third incorrect attempt prevents further attempts in that verification flow
+
+#### Scenario: Resend limit
+
+- **WHEN** a user requests a resend and the configured rate and resend limits allow it
+- **THEN** ChessOracle issues a fresh code
+- **AND** a request after the two permitted resends issues no additional email in the same flow
+
+#### Scenario: Verification delivery fails
+
+- **WHEN** the application cannot send a registration, login verification, or resend email
+- **THEN** the user receives a retryable failure message and the mailbox remains unverified
+
+#### Scenario: Sign in with an already verified address
+
+- **WHEN** an already verified local user supplies valid credentials or an eligible Google login returns a provider-verified email
+- **THEN** ChessOracle completes the normal sign-in without sending a local signup code
+
+### Requirement: ChessOracle verification messages and page
+
+ChessOracle SHALL provide Traditional Chinese verification email subjects, HTML and plain-text bodies, and a branded code entry page using the shared account layout. Both message bodies SHALL include the same code, its validity period, and instructions to enter it in the browser.
+
+#### Scenario: Verification message renders both formats
+
+- **WHEN** allauth renders the initial signup email or a subsequent verification email
+- **THEN** the resulting message contains the ChessOracle brand and both readable formats with the same code and expiry instructions
+
+#### Scenario: Verification page provides recovery
+
+- **WHEN** a user opens the pending code entry page
+- **THEN** the page shows a labeled code field, any form errors, and the resend action when allauth permits it

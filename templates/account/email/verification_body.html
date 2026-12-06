@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ heading }}｜ChessOracle</title>
+</head>
+<body style="margin:0;background-color:#0c0913;color:#f1ecfa;font-family:system-ui,'Microsoft JhengHei',sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#0c0913;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#191321;border:1px solid #49375d;border-radius:16px;">
+          <tr>
+            <td align="left" style="padding:24px;color:#f1ecfa;">
+              <p style="margin:0 0 18px;color:#c4a0ff;font-size:16px;font-weight:700;">ChessOracle</p>
+              <h1 style="margin:0 0 12px;color:#f1ecfa;font-size:24px;line-height:1.4;">{{ heading }}</h1>
+              {% if code %}
+                <p style="margin:0 0 20px;color:#d7cce4;font-size:16px;line-height:1.65;">本次驗證自開始起有效 10 分鐘。請回到原本的頁面輸入驗證碼。</p>
+                <p style="margin:0;padding:14px 8px;border:1px solid #49375d;border-radius:10px;background-color:#0c0913;color:#c4a0ff;text-align:center;font-family:Consolas,monospace;font-size:32px;font-weight:700;line-height:1.35;letter-spacing:3px;">{{ code }}</p>
+              {% else %}
+                <p style="margin:0;color:#d7cce4;font-size:16px;line-height:1.65;">請開啟連結以<a href="{{ activate_url }}" style="color:#c4a0ff;text-decoration:underline;">驗證你的信箱</a>。</p>
+              {% endif %}
+              <p style="margin:20px 0 0;color:#b0a5c1;font-size:14px;line-height:1.6;">如果你沒有發起這次驗證，可以忽略這封信。</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

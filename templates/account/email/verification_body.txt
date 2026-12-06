@@ -1,0 +1,11 @@
+ChessOracle
+
+{{ heading }}
+
+{% if code %}驗證碼：{{ code }}
+
+本次驗證自開始起有效 10 分鐘。請回到原本的頁面輸入驗證碼。
+{% else %}請開啟下方連結，驗證你的信箱：
+{% autoescape off %}{{ activate_url }}{% endautoescape %}
+{% endif %}
+如果你沒有發起這次驗證，可以忽略這封信。
