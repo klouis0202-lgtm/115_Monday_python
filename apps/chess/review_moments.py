@@ -24,19 +24,19 @@ def direct_assessment(before, after, player_turn):
     return None
 
 
-def player_candidate_priority(position, before, after):
+def player_candidate_priority(position, before, after, timeline_sign):
     if not before or not after or after['kind'] == 'terminal':
         return None
     before_value, after_value = comparison_value(before), comparison_value(after)
     swing = abs(after_value - before_value)
     if swing >= MATERIAL_CHANGE:
         return (2, swing)
-    if after_value > -DECIDED_ADVANTAGE:
+    if timeline_sign * after_value > -DECIDED_ADVANTAGE:
         return (1, int(position.is_check()), -abs(after_value))
     return None
 
 
-def assess_player_move(position, move, before, after, player_color, search):
+def assess_player_move(position, move, swing, player_color, search):
     alternatives = [alternative for alternative in position.legal_moves if alternative != move]
     if not alternatives:
         return None, True
@@ -48,7 +48,6 @@ def assess_player_move(position, move, before, after, player_color, search):
     if actual is None or alternative is None or not line or line[0] not in alternatives:
         return None, False
 
-    swing = comparison_value(after) - comparison_value(before)
     difference = comparison_value(actual) - comparison_value(alternative)
     if swing <= -MATERIAL_CHANGE and difference <= -MATERIAL_CHANGE:
         kind = 'blunder'
@@ -62,32 +61,38 @@ def assess_player_move(position, move, before, after, player_color, search):
     }, True
 
 
-def assess_key_moves(board, points, player_color, assessments, search, checkpoint):
+def assess_key_moves(board, points, player_color, assessments, search, checkpoint, *, both_sides=False):
     candidates = []
     for index, position in replay_positions(board):
         key = str(index + 1)
         if key in assessments:
             continue
         before, after = points.get(str(index)), points.get(key)
-        player_turn = position.turn == (player_color == Game.Color.WHITE)
+        player_turn = both_sides or position.turn == (player_color == Game.Color.WHITE)
         kind = direct_assessment(before, after, player_turn)
         if kind:
             assessments[key] = {'kind': kind}
             checkpoint()
-        elif player_turn and (priority := player_candidate_priority(position, before, after)):
-            candidates.append((priority, index))
+        elif player_turn:
+            # The timeline stays White-relative in both-sides mode, even on Black's turn.
+            timeline_sign = -1 if both_sides and not position.turn else 1
+            priority = player_candidate_priority(position, before, after, timeline_sign)
+            if priority is not None:
+                swing = timeline_sign * (comparison_value(after) - comparison_value(before))
+                candidates.append((priority, index, swing))
 
     # Keep comparison work bounded. Already evaluated candidates consume the same budget on retries.
     compared = sum(entry is None or 'actual' in entry for entry in assessments.values())
     available = max(0, MAX_COMPARISONS - compared)
-    selected = {index for _, index in sorted(candidates, reverse=True)[:available]}
+    selected = {index: swing for _, index, swing in sorted(candidates, reverse=True)[:available]}
     complete = True
     for index, position in replay_positions(board):
         if index not in selected:
             continue
         key = str(index + 1)
+        moving_color = (Game.Color.WHITE if position.turn else Game.Color.BLACK) if both_sides else player_color
         assessment, evaluated = assess_player_move(
-            position, board.move_stack[index], points[str(index)], points[key], player_color, search,
+            position, board.move_stack[index], selected[index], moving_color, search,
         )
         if evaluated:
             assessments[key] = assessment
@@ -97,7 +102,7 @@ def assess_key_moves(board, points, player_color, assessments, search, checkpoin
     return complete
 
 
-def build_key_moves(board, points, assessments):
+def build_key_moves(board, points, assessments, *, both_sides=False):
     key_moves = []
     for index, position in replay_positions(board):
         decision = assessments.get(str(index + 1))
@@ -115,11 +120,16 @@ def build_key_moves(board, points, assessments):
         elif kind == 'draw':
             fact += '這步使對局依規則判定和棋。'
         else:
-            before, after = points[str(index)], points[str(index + 1)]
             if 'actual' in decision:
-                comment = (f'實戰走法評估為{evaluation_text(decision["actual"])}。'
-                           f'若改下 {decision["alternative_san"]}，評估為{evaluation_text(decision["alternative"])}。')
+                labels = ('你方', '電腦')
+                if both_sides:
+                    labels = ('白方', '黑方') if position.turn else ('黑方', '白方')
+                display_sign = -1 if both_sides and not position.turn else 1
+                actual = evaluation_text(decision['actual'], *labels, display_sign=display_sign)
+                alternative = evaluation_text(decision['alternative'], *labels, display_sign=display_sign)
+                comment = f'實戰走法評估為{actual}。若改下 {decision["alternative_san"]}，評估為{alternative}。'
             else:
+                before, after = points[str(index)], points[str(index + 1)]
                 comment = f'評估從{evaluation_text(before)}變為{evaluation_text(after)}。'
 
         key_moves.append({
@@ -129,12 +139,12 @@ def build_key_moves(board, points, assessments):
     return key_moves
 
 
-def evaluation_text(point):
+def evaluation_text(point, player='你方', opponent='電腦', *, display_sign=1):
     if point['kind'] == 'mate':
-        side = '你方' if point['side'] == 'player' else '電腦'
+        side = player if point['side'] == 'player' else opponent
         return f'{side}可在 {point["distance"]} 步內將殺'
     score = point['cp']
     if score == 0:
         return '均勢（0.00）'
-    side = '你方有利' if score > 0 else '電腦有利'
-    return f'{side}（{score / 100:+.2f}）'
+    side = player if score > 0 else opponent
+    return f'{side}有利（{display_sign * score / 100:+.2f}）'

@@ -58,6 +58,48 @@ class ReviewMomentsTest(SimpleTestCase):
         selected = self.assess(game, {'0': cp(0), '1': {'kind': 'mate', 'side': 'opponent', 'distance': 2}}, search)
         self.assertEqual(selected['1']['kind'], 'blunder')
 
+    def test_control_both_sides_judges_each_move_from_the_movers_perspective(self):
+        for side, turn, uci, sign, label, other in (
+            ('white', chess.WHITE, 'e2e4', 1, '白方', '黑方'),
+            ('black', chess.BLACK, 'e7e5', -1, '黑方', '白方'),
+        ):
+            initial_fen = chess.STARTING_FEN if turn else chess.STARTING_FEN.replace(' w ', ' b ')
+            game = recorded_game((uci,), initial_fen=initial_fen)
+            board = review_board(game)
+            move = chess.Move.from_uci(uci)
+            for kind, before, after, actual, alternative, comment in (
+                ('blunder', -20, -240, Cp(-240), Cp(0), f'{other}有利'),
+                ('blunder', 0, None, Mate(-2), Cp(0), f'{other}可在 2 步內將殺'),
+                ('conversion', 20, 240, Cp(240), Cp(0), f'{label}有利'),
+                ('defense', 10, 12, Cp(12), Cp(-260), f'{other}有利'),
+            ):
+                with self.subTest(side=side, kind=kind, after=after):
+                    def search(position, root_moves):
+                        score = actual if root_moves == [move] else alternative
+                        return {'score': PovScore(score, turn), 'pv': [root_moves[0]]}
+
+                    point = (cp(after * sign) if after is not None else
+                             {'kind': 'mate', 'side': 'opponent' if turn else 'player', 'distance': 2})
+                    points = {'0': cp(before * sign), '1': point}
+                    assessments = {}
+                    self.assertTrue(assess_key_moves(board, points, 'white', assessments, search, Mock(),
+                                                    both_sides=True))
+                    entry, = build_key_moves(board, points, assessments, both_sides=True)
+                    self.assertEqual((entry['index'], entry['side'], entry['kind']), (1, side, kind))
+                    self.assertIn(comment, entry['engine_comment'])
+                    self.assertIn('若改下', entry['engine_comment'])
+                    self.assertEqual(points['1'], point)
+
+    def test_control_both_sides_ignores_changes_across_a_gap(self):
+        game = recorded_game(('e2e4', 'e7e5'))
+        points = {'0': cp(20), '2': cp(240)}
+        assessments = {}
+        search = Mock()
+        self.assertTrue(assess_key_moves(review_board(game), points, 'white', assessments, search, Mock(),
+                                        both_sides=True))
+        self.assertEqual(assessments, {})
+        search.assert_not_called()
+
     def test_does_not_attribute_a_change_across_a_gap(self):
         moves = ('g1f3', 'g8f6', 'f3g1', 'f6g8') * 2 + ('g1f3', 'g8f6')
         game = recorded_game(moves)

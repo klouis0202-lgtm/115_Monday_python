@@ -69,7 +69,7 @@ def analyse_game_review(review_id, attempt):
         game = record.game
         if not is_review_eligible(game) or review_fingerprint(game) != record.fingerprint:
             return
-        computer_game = game.mode == Game.Mode.COMPUTER
+        both_sides = game.mode == Game.Mode.BOTH
         perspective = review_perspective(game)
         try:
             board = review_board(game)
@@ -106,15 +106,16 @@ def analyse_game_review(review_id, attempt):
             if point is not None:
                 record.points[key] = point
                 checkpoint()
-        if len(record.points) == end + 1:
-            if not computer_game or assess_key_moves(
-                board, record.points, perspective, record.assessments, search, checkpoint,
-            ):
-                status = GameReview.Status.COMPLETE
+        if len(record.points) == end + 1 and assess_key_moves(
+            board, record.points, perspective, record.assessments, search, checkpoint, both_sides=both_sides,
+        ):
+            status = GameReview.Status.COMPLETE
     except EngineError as exc:
         logger.info('Chess review %s paused: %s', review_id, exc)
     finally:
         if token is not None:
             review_engine.stop(token)
-        key_moves = build_key_moves(board, record.points, record.assessments) if board is not None and computer_game else None
+        key_moves = None
+        if board is not None:
+            key_moves = build_key_moves(board, record.points, record.assessments, both_sides=both_sides)
         finish_review(review_id, attempt, status, key_moves=key_moves)

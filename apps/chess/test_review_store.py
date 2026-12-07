@@ -66,6 +66,26 @@ class ReviewStoreTest(TestCase):
         self.assertTrue(finish_review(review.pk, second, GameReview.Status.COMPLETE, key_moves=key_moves))
         self.assertEqual(get_review(self.game, self.fingerprint).key_moves, key_moves)
 
+    def test_timeline_only_review_ignores_stale_key_move_completion(self):
+        self.game.mode = Game.Mode.BOTH
+        self.game.save(update_fields=["mode"])
+        review = GameReview.objects.create(
+            game=self.game, fingerprint=self.fingerprint, status=GameReview.Status.COMPLETE,
+        )
+        _, first = queue_review(self.game, self.fingerprint)
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(claim_review(review.pk, first))
+        self.expire(review)
+        _, second = queue_review(self.game, self.fingerprint)
+        self.assertIsNotNone(claim_review(review.pk, second))
+        self.assertFalse(finish_review(review.pk, first, GameReview.Status.COMPLETE, key_moves=[{"index": 1}]))
+        self.assertTrue(finish_review(review.pk, second, GameReview.Status.COMPLETE, key_moves=[]))
+
+        completed, attempt = queue_review(self.game, self.fingerprint)
+        self.assertIsNone(attempt)
+        self.assertTrue(completed.key_moves_complete)
+        self.assertEqual(completed.key_moves, [])
+
     def test_expired_dispatch_cannot_claim_replacement_and_queue_failure_is_retryable(self):
         review, first = queue_review(self.game, self.fingerprint)
         self.expire(review)

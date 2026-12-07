@@ -117,19 +117,20 @@ class ReviewWorkerTest(TestCase):
         self.assertEqual(record.points['1'], {'kind': 'cp', 'cp': 120})
         self.assertEqual(set(record.points), {str(index) for index in range(10)})
 
-        def check_search_position(_token, position, _seconds):
+        def check_search_position(_token, position, _seconds, *, root_moves=None):
+            if root_moves is not None:
+                return {'score': PovScore(Cp(0), chess.WHITE), 'pv': [root_moves[0]]}
             self.assertEqual(tuple(move.uci() for move in position.move_stack), moves)
             self.assertTrue(position.can_claim_threefold_repetition())
             return {'score': PovScore(Cp(-30), chess.WHITE)}
 
-        with patch('apps.chess.tasks.assess_key_moves') as assess_moves:
-            _, attempt = queue_review(game, review_fingerprint(game))
-            with patch('apps.chess.tasks.review_engine') as engine:
-                engine.renew.return_value = True
-                engine.analyse.side_effect = check_search_position
-                analyse_game_review.run(record.pk, str(attempt))
-                engine.analyse.assert_called_once()
-            assess_moves.assert_not_called()
+        _, attempt = queue_review(game, review_fingerprint(game))
+        with patch('apps.chess.tasks.review_engine') as engine:
+            engine.renew.return_value = True
+            engine.analyse.side_effect = check_search_position
+            analyse_game_review.run(record.pk, str(attempt))
+            self.assertEqual(sum(not call.kwargs for call in engine.analyse.call_args_list), 1)
+            self.assertTrue(any(call.kwargs for call in engine.analyse.call_args_list))
         record.refresh_from_db()
         self.assertEqual(record.status, 'complete')
         self.assertEqual(set(record.points), {str(index) for index in range(11)})
@@ -140,18 +141,56 @@ class ReviewWorkerTest(TestCase):
     def test_control_both_sides_mate_prediction_and_final_result_use_white_perspective(self):
         game = self.make_game(('f2f3', 'e7e5', 'g2g4', 'd8h4'), mode=Game.Mode.BOTH,
                               player_color='black', result='0-1')
-        with patch('apps.chess.tasks.build_key_moves') as build_moves:
-            record, engine = self.run_review(game, [
-                {'score': PovScore(Cp(0), chess.WHITE)}, {'score': PovScore(Mate(2), chess.BLACK)},
-                {'score': PovScore(Cp(120), chess.WHITE)}, {'score': PovScore(Mate(1), chess.BLACK)},
-            ])
-            build_moves.assert_not_called()
-        self.assertEqual(engine.analyse.call_count, 4)
+        record, engine = self.run_review(game, [
+            {'score': PovScore(Cp(0), chess.WHITE)}, {'score': PovScore(Mate(2), chess.BLACK)},
+            {'score': PovScore(Cp(120), chess.WHITE)}, {'score': PovScore(Mate(1), chess.BLACK)},
+        ])
+        self.assertEqual(sum(not call.kwargs for call in engine.analyse.call_args_list), 4)
         self.assertEqual(record.status, 'complete')
         self.assertEqual(record.points['1'], {'kind': 'mate', 'side': 'opponent', 'distance': 2})
         self.assertEqual(record.points['2'], {'kind': 'cp', 'cp': 120})
         self.assertEqual(record.points['4'], {'kind': 'terminal', 'side': 'opponent', 'reason': 'checkmate'})
-        self.assertEqual(record.key_moves, [])
+        entry, = record.key_moves
+        self.assertEqual((entry['index'], entry['side'], entry['san'], entry['kind']),
+                         (4, 'black', 'Qh4#', 'checkmate'))
+
+    def test_control_both_sides_marks_the_move_that_causes_stalemate(self):
+        game = self.make_game(('g6f5',), mode=Game.Mode.BOTH, initial_fen='7k/5K2/6Q1/8/8/8/8/8 w - - 0 1')
+        record, engine = self.run_review(game, [{'score': PovScore(Mate(1), chess.WHITE)}])
+        self.assertEqual(engine.analyse.call_count, 1)
+        self.assertEqual(record.status, 'complete')
+        self.assertEqual(record.points['1'], {'kind': 'terminal', 'side': 'draw', 'reason': 'stalemate'})
+        entry, = record.key_moves
+        self.assertEqual((entry['index'], entry['side'], entry['san'], entry['kind']), (1, 'white', 'Qf5', 'draw'))
+
+    def test_control_both_sides_retry_keeps_finished_move_comparisons(self):
+        game = self.make_game(('e2e4', 'e7e5'), mode=Game.Mode.BOTH)
+        even = {'kind': 'cp', 'cp': 0}
+        points = dict.fromkeys(('0', '1', '2'), even)
+        record, attempt = queue_review(game, review_fingerprint(game))
+        GameReview.objects.filter(pk=record.pk).update(points=points)
+
+        def search(_token, position, _seconds, *, root_moves):
+            if position.turn == chess.BLACK:
+                raise EngineError('engine_exited')
+            actual = root_moves == [chess.Move.from_uci('e2e4')]
+            return {'score': PovScore(Cp(0 if actual else -260), chess.WHITE), 'pv': [root_moves[0]]}
+
+        with patch('apps.chess.tasks.review_engine') as engine:
+            engine.analyse.side_effect = search
+            analyse_game_review.run(record.pk, str(attempt))
+        record.refresh_from_db()
+        self.assertEqual(record.status, 'retry')
+        self.assertEqual(record.points, points)
+        self.assertEqual([(move['index'], move['kind']) for move in record.key_moves], [(1, 'defense')])
+
+        record, engine = self.run_review(game, [])
+        self.assertEqual(record.status, 'complete')
+        played, alternatives = [call.kwargs['root_moves'] for call in engine.analyse.call_args_list]
+        self.assertEqual(played, [chess.Move.from_uci('e7e5')])
+        self.assertIn(chess.Move.from_uci('a7a6'), alternatives)
+        self.assertNotIn(played[0], alternatives)
+        self.assertEqual([(move['index'], move['kind']) for move in record.key_moves], [(1, 'defense')])
 
     def test_missing_interior_evaluation_keeps_other_points(self):
         game = self.make_game(('e2e4', 'e7e5', 'g1f3', 'b8c6'))

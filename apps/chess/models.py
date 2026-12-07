@@ -122,6 +122,7 @@ class GameReview(models.Model):
     points = models.JSONField(default=dict)
     assessments = models.JSONField(default=dict)
     key_moves = models.JSONField(default=list)
+    key_moves_complete = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

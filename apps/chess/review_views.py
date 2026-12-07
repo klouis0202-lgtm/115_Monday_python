@@ -27,7 +27,7 @@ def game_review(request, game_id):
 
     response = {"state": "idle", "result": game.result, "points": [], "key_moves": []}
     if review is not None:
-        response["state"] = review_state(review)
+        response["state"] = review_state(review, require_key_moves=game.mode == Game.Mode.BOTH)
         response["key_moves"] = review.key_moves
         if isinstance(game.moves, list):
             response["points"] = [review.points.get(str(index)) for index in range(len(game.moves) + 1)]

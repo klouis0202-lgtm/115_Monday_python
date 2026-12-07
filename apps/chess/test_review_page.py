@@ -28,17 +28,19 @@ class ReviewPageTest(TestCase):
         self.assertContains(response, 'id="game-review"')
         self.assertContains(response, '<dialog class="panel review"')
         self.assertContains(response, 'id="open-game-review"')
+        self.assertContains(response, 'id="review-key-section"')
         page = response.content.decode()
         self.assertLess(page.index('黑方勝'), page.index('id="game-review"'))
         self.assertContains(response, '等待載入賽後分析')
 
-    def test_finished_control_both_sides_game_has_white_perspective_chart(self):
+    def test_finished_control_both_sides_game_has_white_perspective_chart_and_key_moves(self):
         response = self.open_page(mode='both', status='finished', result='0-1', player_color='black')
         self.assertContains(response, '黑方勝')
         self.assertContains(response, 'id="review-chart"')
         self.assertContains(response, '<dialog class="panel review"')
         self.assertContains(response, '正分有利白方，負分有利黑方。')
-        self.assertNotContains(response, 'id="review-key-section"')
+        self.assertContains(response, 'id="review-key-section"')
+        self.assertContains(response, 'id="review-key-moves"')
 
     def test_ongoing_games_do_not_offer_review(self):
         for mode in ['computer', 'both']:

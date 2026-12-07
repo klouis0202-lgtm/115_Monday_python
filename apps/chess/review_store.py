@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from .models import GameReview
+from .models import Game, GameReview
 
 QUEUE_LEASE = timedelta(minutes=10)
 WORK_LEASE = timedelta(minutes=2)
@@ -24,6 +24,8 @@ def queue_review(game, fingerprint):
     eligible = Q(status=GameReview.Status.RETRY) | (
         Q(status__in=ACTIVE_STATUSES) & EXPIRED_LEASE
     )
+    if game.mode == Game.Mode.BOTH:
+        eligible |= Q(status=GameReview.Status.COMPLETE, key_moves_complete=False)
     acquired = GameReview.objects.filter(eligible, pk=review.pk).update(
         status=GameReview.Status.QUEUED, attempt=attempt, expires_at=Now() + QUEUE_LEASE,
     )
@@ -58,6 +60,7 @@ def finish_review(review_id, attempt, status, *, key_moves=None):
     changes = {"status": status, "attempt": None, "expires_at": None}
     if key_moves is not None:
         changes["key_moves"] = key_moves
+        changes["key_moves_complete"] = status == GameReview.Status.COMPLETE
     return bool(running_attempt(review_id, attempt).update(**changes))
 
 
@@ -74,7 +77,9 @@ def recoverable_reviews():
     )
 
 
-def review_state(review):
+def review_state(review, *, require_key_moves=False):
+    if require_key_moves and review.status == GameReview.Status.COMPLETE and not review.key_moves_complete:
+        return GameReview.Status.RETRY
     if review.status in ACTIVE_STATUSES and (review.expires_at is None or review.expires_at <= timezone.now()):
         return GameReview.Status.RETRY
     return review.status

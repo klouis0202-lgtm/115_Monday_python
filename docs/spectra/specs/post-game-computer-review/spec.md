@@ -183,7 +183,7 @@ tests:
 ---
 ### Requirement: Only key moves receive markers and explanations
 
-In computer mode, the system SHALL select the player's analysis-supported major blunders and other moves by either side with evidence of a material shift, an opportunity converted, a consequential defense, or a decisive recorded outcome. It SHALL use the same selected moves for chart markers and the list beneath the chart. Each entry SHALL give the actual move number, side, SAN and an explanation of its impact, distinguishing recorded events from engine assessments. The system SHALL generate move explanations only for selected moves. The control-both-sides review SHALL provide the timeline without player-versus-computer key-move analysis.
+In computer mode, the system SHALL select the player's analysis-supported major blunders and other moves by either side with evidence of a material shift, an opportunity converted, a consequential defense, or a decisive recorded outcome. In control-both-sides mode, the system SHALL apply the same engine-backed decision criteria to White and Black from the moving side's perspective and include moves that directly finish the game by checkmate or a board-determined draw. The chart SHALL keep its White perspective in control-both-sides mode, and the list and engine explanations SHALL identify sides as White and Black in that mode. In both modes, the system SHALL use the same selected moves for chart markers and the list beneath the chart. A marker SHALL link to the corresponding entry. Each entry SHALL give the actual move number, side, SAN and an explanation of its impact, distinguishing recorded events from engine assessments. The system SHALL generate move explanations only for selected moves. When the analysis completes with no selected moves, the list area SHALL state that no moves qualified.
 
 #### Scenario: Computer move creates an opportunity
 
@@ -206,56 +206,52 @@ In computer mode, the system SHALL select the player's analysis-supported major 
 - **WHEN** the game contains selected and ordinary moves
 - **THEN** the timeline includes both, while the chart markers and the list contain the same selected moves and ordinary moves have no generated explanations
 
+#### Scenario: Opposite sides qualify under the same criteria
+
+- **WHEN** a move by either side materially worsens that side's position and a matched search finds a materially better legal alternative
+- **THEN** the review marks that side's move as a major blunder, links to its explanation, and continues plotting the chart from White's perspective
+
+##### Example: Black blunders and the White score rises
+
+- **GIVEN** the White-perspective evaluation rises from +20 to +240 centipawns after Black's move and the matched search confirms a materially better move for Black
+- **WHEN** the control-both-sides review displays the decision
+- **THEN** the chart rises and the linked list entry identifies Black's move and describes the alternative by chess color
+
+#### Scenario: White and Black can each earn a positive classification
+
+- **WHEN** a matched search establishes that a move in control-both-sides mode converts an opportunity or preserves the moving side's position against materially worse alternatives
+- **THEN** the review credits the moving side with the corresponding classification whether that side is White or Black
+
+#### Scenario: Recorded finishing moves are listed
+
+- **WHEN** an actual move in control-both-sides mode delivers checkmate or causes a board-determined draw
+- **THEN** the review lists and marks that move with the recorded outcome
+- **AND** a draw claimed without a new move produces no extra key-move entry
+
+#### Scenario: A completed game has no qualifying moves
+
+- **WHEN** review finishes without qualifying moves
+- **THEN** the chart remains visible, there are no key-move markers, and the list states that no moves qualified
+
 
 <!-- @trace
-source: fix-display-name-and-computer-analysis
-updated: 2026-12-06
+source: both-sides-review-key-moves
+updated: 2026-12-07
 code:
-  - staticfiles/chess/css/game_review.css
-  - templates/account/display_name.html
-  - apps/accounts/signup.py
-  - apps/chess/review_views.py
-  - apps/chess/gameplay.py
-  - staticfiles/chess/js/game_detail.js.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/accounts/display_names.py
-  - apps/accounts/urls.py
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/templates/chess/room_list.html
-  - apps/accounts/views.py
   - apps/chess/tasks.py
-  - README.md
-  - apps/chess/views.py
-  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
-  - apps/chess/review.py
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/chess/js/game_review.js.gz
-  - apps/chess/static/chess/js/game_detail.js
-  - staticfiles/chess/js/game_review.a32ccea60a80.js
-  - test_email_otp.py
-  - config/celery.py
-  - apps/chess/templates/chess/game_detail.html
-  - apps/accounts/forms.py
-  - apps/chess/static/chess/js/game_review.js
-  - staticfiles/chess/css/game_review.css.gz
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css
-  - staticfiles/chess/js/game_detail.b16b981da481.js
-  - test_email_text.py
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/game_detail.js
-  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/chess/review_store.py
+  - apps/chess/models.py
+  - apps/chess/migrations/0014_game_review_key_moves_complete.py
+  - apps/chess/review_moments.py
+  - apps/chess/review_views.py
 tests:
-  - apps/core/test_celery_bootstrap.py
-  - apps/chess/test_computer_moves.py
-  - apps/chess/test_review.py
   - apps/chess/test_review_views.py
-  - apps/accounts/test_local_signup.py
-  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_store.py
+  - apps/chess/test_review_moments.py
   - apps/chess/test_review_worker.py
-  - apps/chess/test_player_name_privacy.py
+  - apps/chess/test_game_review.cjs
   - apps/chess/test_review_page.py
-  - apps/chess/test_analysis.py
 -->
 
 ---
@@ -325,4 +321,40 @@ tests:
   - apps/chess/test_review.py
   - apps/chess/test_review_store.py
   - apps/chess/test_review_views.py
+-->
+
+---
+### Requirement: Existing control-both-sides reviews gain key moves on demand
+
+When the owner requests review for a finished control-both-sides game whose saved review has only timeline analysis, the system SHALL retain usable timeline evaluations for the same game history and engine settings and queue the missing key-move analysis through the normal review workflow. The system SHALL distinguish a completed empty key-move result from analysis that still needs to run.
+
+#### Scenario: A prior timeline-only review is opened
+
+- **WHEN** an owner opens review for a finished control-both-sides game with a completed timeline-only review
+- **THEN** the existing timeline is visible while the missing work runs, and concurrent requests start at most one active attempt for that review
+- **AND** the dialog shows the finished key-move result when it becomes available
+
+#### Scenario: Key-move completion survives repeated visits
+
+- **WHEN** the owner reopens a review whose key-move analysis already completed with an empty list
+- **THEN** the review uses the completed result and starts no additional analysis
+
+<!-- @trace
+source: both-sides-review-key-moves
+updated: 2026-12-07
+code:
+  - apps/chess/tasks.py
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/chess/review_store.py
+  - apps/chess/models.py
+  - apps/chess/migrations/0014_game_review_key_moves_complete.py
+  - apps/chess/review_moments.py
+  - apps/chess/review_views.py
+tests:
+  - apps/chess/test_review_views.py
+  - apps/chess/test_review_store.py
+  - apps/chess/test_review_moments.py
+  - apps/chess/test_review_worker.py
+  - apps/chess/test_game_review.cjs
+  - apps/chess/test_review_page.py
 -->

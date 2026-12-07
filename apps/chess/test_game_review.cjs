@@ -6,35 +6,52 @@ const {runInNewContext} = require('node:vm');
 
 const script = readFileSync(join(__dirname, 'static/chess/js/game_review.js'), 'utf8');
 
-function openFinishedGame(gameId, storage, previousState = null, notice = null) {
+function element(tagName) {
+  const attributes = new Map();
+  const listeners = new Map();
+  return {
+    tagName,
+    children: [],
+    clientWidth: 340,
+    addEventListener(name, listener) { listeners.set(name, listener); },
+    click() { listeners.get('click')(); },
+    setAttribute(name, value) { attributes.set(name, String(value)); },
+    getAttribute(name) { return attributes.get(name); },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+  };
+}
+
+function openFinishedGame(gameId, storage, previousState = null, notice = null, transport = {}) {
   const elements = new Map();
   const review = {
+    ...element('dialog'),
     dataset: {url: `/chess/games/${gameId}/review/`, perspective: 'white'},
     open: false,
     querySelector() { return {value: 'test-token'}; },
     showModal() { this.open = true; },
   };
-  for (const id of ['game-review', 'open-game-review', 'review-retry', 'review-chart']) {
-    const listeners = {};
-    const element = id === 'game-review' ? review : {};
-    element.addEventListener = (name, listener) => { listeners[name] = listener; };
-    element.click = () => listeners.click();
-    elements.set(id, element);
+  elements.set('game-review', review);
+  function getElementById(id) {
+    if (id === 'move-notice') return notice;
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
   }
   const history = {
     state: previousState,
     replaceState(state) { this.state = state; },
   };
   runInNewContext(script, {
-    document: {getElementById: id => id === 'move-notice' ? notice : elements.get(id) ?? {}},
+    document: {getElementById, createElement: element, createElementNS: (_namespace, name) => element(name)},
     fetch: () => new Promise(() => {}),
     clearTimeout,
     history,
     sessionStorage: storage,
     ResizeObserver: class { observe() {} },
     window: {addEventListener() {}},
+    ...transport,
   });
-  return {review, history, openButton: elements.get('open-game-review')};
+  return {review, history, openButton: elements.get('open-game-review'), getElementById};
 }
 
 function tabStorage() {
@@ -79,4 +96,88 @@ test('reloading does not reopen the dialog when session storage is unavailable',
   const {review, history} = openFinishedGame(20, storage);
   assert.equal(review.open, true);
   assert.equal(openFinishedGame(20, storage, history.state).review.open, false);
+});
+
+function reviewRequests() {
+  const pending = [];
+  let poll;
+  const {getElementById} = openFinishedGame(20, tabStorage(), null, null, {
+    fetch: (_url, {method}) => new Promise(resolve => pending.push({method, resolve})),
+    setTimeout(callback) { poll = callback; },
+    clearTimeout() { poll = undefined; },
+  });
+  return {
+    getElementById,
+    poll() { poll(); },
+    async respond(method, state, points, keyMoves = []) {
+      const request = pending.shift();
+      assert.equal(request?.method, method);
+      request.resolve({ok: true, json: async () => ({state, points, key_moves: keyMoves})});
+      await new Promise(resolve => setImmediate(resolve));
+    },
+  };
+}
+
+test('a saved White-perspective chart stays visible while key moves for both sides are added', async () => {
+  const review = reviewRequests();
+  const chart = review.getElementById('review-chart');
+  const figure = review.getElementById('review-figure');
+  const section = review.getElementById('review-key-section');
+  const empty = review.getElementById('review-empty');
+  const moves = review.getElementById('review-key-moves');
+  const points = [0, -180, 240, 230].map(cp => ({kind: 'cp', cp}));
+
+  await review.respond('GET', 'retry', points);
+  assert.equal(figure.hidden, false);
+  assert.equal(section.hidden, true);
+  const curve = chart.children.find(node => node.tagName === 'path').getAttribute('d');
+  assert.match(curve, /^M[^ ]+ L[^ ]+ L[^ ]+ L[^ ]+$/);
+
+  await review.respond('POST', 'queued', points);
+  assert.equal(figure.hidden, false);
+  assert.equal(section.hidden, true);
+  assert.equal(chart.children.find(node => node.tagName === 'path').getAttribute('d'), curve);
+
+  review.poll();
+  await review.respond('GET', 'running', points);
+  assert.equal(figure.hidden, false);
+  assert.equal(section.hidden, true);
+  assert.equal(chart.children.find(node => node.tagName === 'path').getAttribute('d'), curve);
+
+  review.poll();
+  await review.respond('GET', 'complete', points, [
+    {index: 1, round: 1, side: 'white', san: 'f3', kind: 'blunder', fact: '白方走 f3。'},
+    {index: 2, round: 1, side: 'black', san: 'a6', kind: 'blunder', fact: '黑方走 a6。',
+      engine_comment: '若改下 e5，評估為均勢。'},
+  ]);
+  assert.equal(section.hidden, false);
+  assert.equal(empty.hidden, true);
+  assert.equal(chart.children.find(node => node.tagName === 'path').getAttribute('d'), curve);
+  assert.deepEqual(Array.from(moves.children, move => move.children[0].textContent), [
+    '1. f3 · 白方 · 重大失誤', '1… a6 · 黑方 · 重大失誤',
+  ]);
+  assert.equal(moves.children[1].children[2].textContent, 'Stockfish 判讀：若改下 e5，評估為均勢。');
+  const markers = chart.children.filter(node => node.tagName === 'a');
+  assert.deepEqual(markers.map(node => node.getAttribute('href')),
+    Array.from(moves.children, move => `#${move.id}`));
+  assert.match(markers[0].getAttribute('aria-label'), /-1\.80/);
+  assert.match(markers[1].getAttribute('aria-label'), /\+2\.40/);
+});
+
+test('the review shows an empty key-move message only after analysis completes', async () => {
+  const review = reviewRequests();
+  const section = review.getElementById('review-key-section');
+  const empty = review.getElementById('review-empty');
+  const points = [{kind: 'cp', cp: 20}];
+
+  await review.respond('GET', 'running', points);
+  assert.equal(section.hidden, true);
+
+  review.poll();
+  await review.respond('GET', 'complete', points);
+  assert.equal(section.hidden, false);
+  assert.equal(empty.hidden, false);
+  assert.equal(review.getElementById('review-figure').hidden, false);
+  assert.deepEqual(review.getElementById('review-key-moves').children, []);
+  assert.equal(review.getElementById('review-chart').children.some(node => node.tagName === 'a'), false);
 });
