@@ -13,7 +13,10 @@ DATABASES = {
     }
 }
 # Development serves files directly from app static directories.
-STORAGES = {
-    **STORAGES,
-    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+STORAGES["user_uploads"] = {
+    "BACKEND": "django.core.files.storage.FileSystemStorage",
+    "OPTIONS": {
+        "location": MEDIA_ROOT,
+        "base_url": MEDIA_URL,
+    },
 }

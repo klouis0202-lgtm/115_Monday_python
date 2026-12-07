@@ -1,11 +1,11 @@
-{% load static %}
+{% load chess_assets %}
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
-<link rel="stylesheet" href="{% static 'chess/css/game_detail.css' %}?v=db0ca029b02f">
-{% if show_game_review %}<link rel="stylesheet" href="{% static 'chess/css/game_review.css' %}?v=d48dcef8dd99">{% endif %}
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'db0ca029b02f' %}">
+{% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'd48dcef8dd99' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
 <body>
@@ -49,7 +49,7 @@
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
-<script src="{% static 'chess/js/game_detail.js' %}?v=17a6bff90da6"></script>
-{% if show_game_review %}<script src="{% static 'chess/js/game_review.js' %}?v=8d6937466210" defer></script>{% endif %}
+<script src="{% versioned_chess_asset 'chess/js/game_detail.js' '17a6bff90da6' %}"></script>
+{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'bfb4ff186d02' %}" defer></script>{% endif %}
 </body>
 </html>

@@ -1,19 +1,13 @@
-import logging
-
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
-from kombu.exceptions import OperationalError
-from redis.exceptions import TimeoutError as RedisTimeout
 
 from .models import Game
 from .review import is_review_eligible, review_fingerprint
-from .review_store import fail_queue, get_review, queue_review, review_state
-from .tasks import analyse_game_review
-
-logger = logging.getLogger(__name__)
+from .review_store import get_review, queue_review, review_state
+from .tasks import dispatch_review
 
 
 @never_cache
@@ -26,13 +20,8 @@ def game_review(request, game_id):
     fingerprint = review_fingerprint(game)
     if request.method == "POST":
         review, attempt = queue_review(game, fingerprint)
-        if attempt is not None:
-            try:
-                analyse_game_review.apply_async(args=(review.pk, str(attempt)), retry=False)
-            except (OperationalError, RedisTimeout, TimeoutError):
-                logger.warning("Could not dispatch chess review %s", review.pk)
-                fail_queue(review.pk, attempt)
-                review = get_review(game, fingerprint)
+        if attempt is not None and not dispatch_review(review.pk, attempt):
+            review = get_review(game, fingerprint)
     else:
         review = get_review(game, fingerprint)
 

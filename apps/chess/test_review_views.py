@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import chess
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from kombu.exceptions import OperationalError
 from redis.exceptions import TimeoutError as RedisTimeout
 
@@ -66,9 +66,13 @@ class GameReviewViewTest(TestCase):
         GameReview.objects.filter(pk=review.pk).update(
             status=GameReview.Status.COMPLETE, points=dict(zip(("0", "1", "2"), points)),
         )
-        self.assertEqual(self.client.get(self.url).json(), {
+        reopened = Client()
+        reopened.force_login(self.owner)
+        self.assertEqual(reopened.get(self.url).json(), {
             "state": "complete", "result": "1/2-1/2", "points": points, "key_moves": [],
         })
+        self.assertEqual(reopened.post(self.url).json()["state"], "complete")
+        apply_async.assert_called_once()
 
     @override_settings(CHESS_GAME_REVIEW_ENABLED=False)
     def test_disabled_review_has_no_access_or_work(self):

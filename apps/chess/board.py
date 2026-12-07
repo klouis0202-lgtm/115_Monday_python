@@ -1,9 +1,18 @@
-"""Render stored FEN as a board. This is display parsing, not move validation."""
+"""Build chess positions from stored FEN and move history."""
 import chess
 
 
 SYMBOLS = {"k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟"}
 NAMES = {"k": "王", "q": "后", "r": "車", "b": "象", "n": "馬", "p": "兵"}
+
+
+def saved_board(game):
+    board = chess.Board(game.history_fen)
+    for move in game.moves:
+        board.push_uci(move)
+    if board.fen() != chess.Board(game.current_fen).fen():
+        raise ValueError('Position mismatch')
+    return board
 
 
 def board_context(fen, player_color):

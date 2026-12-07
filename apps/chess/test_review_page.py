@@ -1,8 +1,10 @@
 import hashlib
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
+from django.core.management import call_command
 from django.templatetags.static import static
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -43,6 +45,7 @@ class ReviewPageTest(TestCase):
             with self.subTest(mode=mode):
                 self.assertNotContains(self.open_page(mode=mode, status='ongoing'), 'id="game-review"')
 
+    @override_settings(DEBUG=True)
     def test_finished_games_use_content_versioned_review_assets(self):
         for mode in ['computer', 'both']:
             page = self.open_page(mode=mode, status='finished', result='0-1').content.decode()
@@ -51,6 +54,23 @@ class ReviewPageTest(TestCase):
                     content = Path(finders.find(asset)).read_bytes()
                     version = hashlib.md5(content, usedforsecurity=False).hexdigest()[:12]
                     self.assertIn(f'{attribute}="{static(asset)}?v={version}"', page)
+
+    def test_production_game_assets_use_manifest_urls_without_query_versions(self):
+        with TemporaryDirectory() as directory, override_settings(
+            DEBUG=False,
+            STATIC_ROOT=directory,
+            STORAGES={'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'}},
+        ):
+            call_command('collectstatic', interactive=False, verbosity=0)
+            response = self.open_page(mode='both', status='finished', result='0-1')
+            for attribute, asset in (
+                ('href', 'chess/css/game_detail.css'), ('src', 'chess/js/game_detail.js'),
+                ('href', 'chess/css/game_review.css'), ('src', 'chess/js/game_review.js'),
+            ):
+                with self.subTest(asset=asset):
+                    stem, extension = asset.rsplit('.', 1)
+                    version = hashlib.md5(Path(finders.find(asset)).read_bytes(), usedforsecurity=False).hexdigest()[:12]
+                    self.assertContains(response, f'{attribute}="/static/{stem}.{version}.{extension}"')
 
     @override_settings(CHESS_GAME_REVIEW_ENABLED=False)
     def test_disabled_review_preserves_result(self):

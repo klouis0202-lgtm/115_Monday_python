@@ -6,9 +6,10 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
-from .models import Game, Room
+from .models import Game, GameReview, Room
+from .review import review_fingerprint
 
 class MoveTest(TestCase):
     def setUp(self):
@@ -41,28 +42,39 @@ class MoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, [])
 
-    def test_checkmate_ends_game(self):
+    @patch('apps.chess.tasks.analyse_game_review.apply_async')
+    def test_checkmate_ends_game(self, dispatch):
         url = reverse('chess:game-move', args=[self.game.pk])
         for move in ['f2f3', 'e7e5', 'g2g4', 'd8h4']:
             self.game.refresh_from_db()
-            response = self.client.post(url, json.dumps({'move': move, 'fen': self.game.current_fen}), content_type='application/json')
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(url, json.dumps({'move': move, 'fen': self.game.current_fen}), content_type='application/json')
+                if move != 'd8h4':
+                    self.assertFalse(GameReview.objects.exists())
+                dispatch.assert_not_called()
             self.assertEqual(response.status_code, 200)
         self.game.refresh_from_db()
         self.assertEqual((self.game.status, self.game.result), ('finished', '0-1'))
         self.assertEqual(response.json()['move_notice'], {'kind': 'checkmate', 'color': 'black'})
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e2e4', 'fen': self.game.current_fen}), content_type='application/json').status_code, 400)
+        review = GameReview.objects.get(game=self.game, fingerprint=review_fingerprint(self.game))
+        dispatch.assert_called_once_with(args=(review.pk, str(review.attempt)), retry=False)
 
-    def test_claim_draw(self):
+    @patch('apps.chess.tasks.analyse_game_review.apply_async')
+    def test_claim_draw(self, dispatch):
         url = reverse('chess:game-claim-draw', args=[self.game.pk])
         self.assertEqual(self.client.post(url).status_code, 400)
         self.game.history_fen = '8/8/8/8/8/8/R6k/K7 w - - 100 51'
         self.game.current_fen = self.game.history_fen
         self.game.save()
-        response = self.client.post(url)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.json().get('move_notice'))
         self.game.refresh_from_db()
         self.assertEqual(self.game.result, '1/2-1/2')
+        review = GameReview.objects.get(game=self.game, fingerprint=review_fingerprint(self.game))
+        dispatch.assert_called_once_with(args=(review.pk, str(review.attempt)), retry=False)
 
     def test_player_check_and_automatic_draw(self):
         url = reverse('chess:game-move', args=[self.game.pk])
@@ -210,6 +222,7 @@ class MoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, [])
 
+    @override_settings(DEBUG=True)
     def test_board_assets_use_versioned_urls(self):
         response = self.client.get(reverse('chess:game-detail', args=[self.game.pk]))
         for asset in ['chess/js/game_detail.js', 'chess/css/game_detail.css']:

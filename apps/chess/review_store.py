@@ -9,7 +9,9 @@ from .models import GameReview
 
 QUEUE_LEASE = timedelta(minutes=10)
 WORK_LEASE = timedelta(minutes=2)
+BROKER_RETRY_DELAY = timedelta(seconds=30)
 ACTIVE_STATUSES = (GameReview.Status.QUEUED, GameReview.Status.RUNNING)
+EXPIRED_LEASE = Q(expires_at__lte=Now()) | Q(expires_at__isnull=True)
 
 
 def get_review(game, fingerprint):
@@ -20,7 +22,7 @@ def queue_review(game, fingerprint):
     review, _ = GameReview.objects.get_or_create(game=game, fingerprint=fingerprint)
     attempt = uuid.uuid4()
     eligible = Q(status=GameReview.Status.RETRY) | (
-        Q(status__in=ACTIVE_STATUSES) & (Q(expires_at__lte=Now()) | Q(expires_at__isnull=True))
+        Q(status__in=ACTIVE_STATUSES) & EXPIRED_LEASE
     )
     acquired = GameReview.objects.filter(eligible, pk=review.pk).update(
         status=GameReview.Status.QUEUED, attempt=attempt, expires_at=Now() + QUEUE_LEASE,
@@ -62,7 +64,14 @@ def finish_review(review_id, attempt, status, *, key_moves=None):
 def fail_queue(review_id, attempt):
     return bool(GameReview.objects.filter(
         pk=review_id, status=GameReview.Status.QUEUED, attempt=attempt,
-    ).update(status=GameReview.Status.RETRY, attempt=None, expires_at=None))
+    ).update(status=GameReview.Status.RETRY, attempt=None, expires_at=Now() + BROKER_RETRY_DELAY))
+
+
+def recoverable_reviews():
+    return GameReview.objects.filter(
+        (Q(status__in=ACTIVE_STATUSES) & EXPIRED_LEASE)
+        | Q(status=GameReview.Status.RETRY, expires_at__lte=Now())
+    )
 
 
 def review_state(review):

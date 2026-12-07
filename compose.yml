@@ -1,0 +1,131 @@
+name: classroom-compose
+
+x-django: &django
+  image: classroom-compose-django:local
+  build:
+    context: .
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.classroom
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run scripts/setup_compose.py first}
+    CLASSROOM_PUBLIC_HOST: ${CLASSROOM_PUBLIC_HOST:-}
+    DJANGO_ALLOWED_HOSTS: ${CLASSROOM_PUBLIC_HOST:-localhost}
+    DJANGO_CSRF_TRUSTED_ORIGINS: https://${CLASSROOM_PUBLIC_HOST:-localhost}
+    DATABASE_URL: ${DATABASE_URL:?Run scripts/setup_compose.py first}
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/setup_compose.py first}
+    R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+    R2_BUCKET_NAME: ${R2_BUCKET_NAME:?R2_BUCKET_NAME is required}
+    R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+    R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+    RESEND_API_KEY: ${RESEND_API_KEY:?RESEND_API_KEY is required}
+    RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:?RESEND_FROM_EMAIL is required}
+  networks:
+    - data
+    - edge
+
+x-website-required: &website-required
+  web:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Run scripts/setup_compose.py first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/setup_compose.py first}
+      POSTGRES_DB: ${POSTGRES_DB:?Run scripts/setup_compose.py first}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGCONNECT_TIMEOUT=3 PGPASSWORD="$${POSTGRES_PASSWORD}"
+          psql -X -w -h postgres -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+          -Atqc 'SELECT 1' | grep -qx 1
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run scripts/setup_compose.py first}
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        hash=$$(printf '%s' "$${REDIS_PASSWORD}" | sha256sum)
+        printf 'user default on #%s ~* &* +@all\n' "$${hash%% *}" > /tmp/classroom-redis.conf
+        exec redis-server /tmp/classroom-redis.conf --save ""
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --raw PING | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  web:
+    <<: *django
+    volumes:
+      - private-exports:/app/private-exports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        python manage.py collectstatic --noinput
+        if [ -n "$$CLASSROOM_PUBLIC_HOST" ]; then
+          python manage.py sync_classroom_site
+        fi
+        exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2
+    healthcheck:
+      test: ["CMD", "python", "-m", "config.health_probe"]
+      interval: 5s
+      timeout: 4s
+      start_period: 30s
+      retries: 12
+
+  worker:
+    <<: *django
+    volumes:
+      - private-exports:/app/private-exports
+    depends_on: *website-required
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=2", "--queues=celery,chess-review"]
+
+  beat:
+    <<: *django
+    container_name: ${COMPOSE_PROJECT_NAME}-beat
+    depends_on: *website-required
+    command: ["celery", "-A", "config", "beat", "--loglevel=INFO", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.0
+    profiles:
+      - tunnel
+    depends_on: *website-required
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    networks:
+      - edge
+
+networks:
+  data:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+  private-exports:

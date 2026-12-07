@@ -1,14 +1,18 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 import chess
 from chess.engine import Cp, Mate, PovScore
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
+from kombu.exceptions import OperationalError
 
 from .engine import EngineError
-from .models import Game, Room
+from .models import Game, GameReview, Room
 from .review import review_fingerprint
 from .review_store import queue_review
+from . import tasks
 from .tasks import analyse_game_review
 from .test_review import recorded_game
 
@@ -21,6 +25,41 @@ class ReviewWorkerTest(TestCase):
     def make_game(self, moves, *, mode=Game.Mode.COMPUTER, **kwargs):
         return Game.objects.create(room=self.room, mode=mode, status='finished',
                                    **vars(recorded_game(moves, **kwargs)))
+
+    @patch('apps.chess.tasks.analyse_game_review.apply_async')
+    def test_recovers_interrupted_review_without_replacing_saved_points(self, publish):
+        game = self.make_game(('f2f3', 'e7e5', 'g2g4', 'd8h4'), result='0-1')
+        record, first_attempt = queue_review(game, review_fingerprint(game))
+        points = {'0': {'kind': 'cp', 'cp': 25}}
+        GameReview.objects.filter(pk=record.pk).update(
+            status=GameReview.Status.RUNNING, points=points, expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        tasks.recover_game_reviews.run()
+        tasks.recover_game_reviews.run()
+        record.refresh_from_db()
+        self.assertEqual(record.status, GameReview.Status.QUEUED)
+        self.assertNotEqual(record.attempt, first_attempt)
+        self.assertEqual(record.points, points)
+        publish.assert_called_once_with(args=(record.pk, str(record.attempt)), retry=False)
+
+    @patch('apps.chess.tasks.analyse_game_review.apply_async')
+    def test_recovers_after_broker_failure(self, publish):
+        game = self.make_game(('f2f3', 'e7e5', 'g2g4', 'd8h4'), result='0-1')
+        record, attempt = queue_review(game, review_fingerprint(game))
+        publish.side_effect = OperationalError('not connected')
+        self.assertFalse(tasks.dispatch_review(record.pk, attempt))
+        record.refresh_from_db()
+        self.assertEqual(record.status, GameReview.Status.RETRY)
+        self.assertGreater(record.expires_at, timezone.now())
+        tasks.recover_game_reviews.run()
+        publish.assert_called_once()
+
+        publish.side_effect = None
+        GameReview.objects.filter(pk=record.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        tasks.recover_game_reviews.run()
+        record.refresh_from_db()
+        self.assertEqual(record.status, GameReview.Status.QUEUED)
+        self.assertEqual(publish.call_count, 2)
 
     def run_review(self, game, engine_output):
         record, attempt = queue_review(game, review_fingerprint(game))

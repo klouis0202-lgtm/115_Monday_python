@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .engine import EngineError
-from .models import Game, Room
+from .models import Game, GameReview, Room
 
 
 class ComputerMoveTest(TestCase):
@@ -62,7 +62,8 @@ class ComputerMoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, ['e2e4', 'c7c5'])
 
-    def test_computer_checkmate_ends_game(self):
+    @patch('apps.chess.tasks.analyse_game_review.apply_async')
+    def test_computer_checkmate_ends_game(self, dispatch):
         board = chess.Board()
         opening = ['f2f3', 'e7e5', 'g2g4']
         for move in opening:
@@ -72,13 +73,16 @@ class ComputerMoveTest(TestCase):
         self.game.current_fen = board.fen()
         self.game.save()
         with patch('apps.chess.gameplay.manager.play', return_value=chess.Move.from_uci('d8h4')) as play:
-            result = self.play().json()
+            with self.captureOnCommitCallbacks(execute=True):
+                result = self.play().json()
             self.assertEqual(result['result'], '0-1')
             self.assertEqual(result['move_notice'], {'kind': 'checkmate', 'color': 'black'})
             self.game.refresh_from_db()
             self.assertEqual(self.play().json(), {'error': 'game_finished'})
         play.assert_called_once()
         self.assertEqual((self.game.status, self.game.moves[-1]), ('finished', 'd8h4'))
+        review = GameReview.objects.get(game=self.game)
+        dispatch.assert_called_once_with(args=(review.pk, str(review.attempt)), retry=False)
 
     def test_computer_move_checks_white(self):
         self.game.player_color = 'white'

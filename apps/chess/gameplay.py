@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 import chess
 from django.conf import settings
@@ -8,22 +9,24 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
-from .board import NAMES
+from .board import NAMES, saved_board
 from .engine import EngineError, manager
 from .models import Game
-
-
-def saved_board(game):
-    board = chess.Board(game.history_fen)
-    for move in game.moves:
-        board.push_uci(move)
-    if board.fen() != chess.Board(game.current_fen).fen():
-        raise ValueError('Position mismatch')
-    return board
+from .review import is_review_eligible, review_fingerprint
+from .review_store import queue_review
 
 
 def player_to_move(game, board):
     return board.turn == (game.player_color == Game.Color.WHITE)
+
+
+def schedule_finished_review(game):
+    if is_review_eligible(game):
+        from .tasks import dispatch_review
+
+        review, attempt = queue_review(game, review_fingerprint(game))
+        if attempt is not None:
+            transaction.on_commit(partial(dispatch_review, review.pk, attempt))
 
 
 def save_move(game, board, move):
@@ -38,8 +41,12 @@ def save_move(game, board, move):
     outcome = board.outcome()
     status = Game.Status.FINISHED if outcome else Game.Status.ONGOING
     result = outcome.result() if outcome else game.result
-    if not position.update(moves=moves, current_fen=fen, status=status, result=result):
-        return JsonResponse({'error': 'stale_position'}, status=409)
+    with transaction.atomic():
+        if not position.update(moves=moves, current_fen=fen, status=status, result=result):
+            return JsonResponse({'error': 'stale_position'}, status=409)
+        if outcome:
+            game.moves, game.current_fen, game.status, game.result = moves, fen, status, result
+            schedule_finished_review(game)
     move_notice = None
     if outcome and outcome.termination == chess.Termination.CHECKMATE:
         color = Game.Color.WHITE if outcome.winner == chess.WHITE else Game.Color.BLACK
@@ -126,6 +133,7 @@ def game_claim_draw(request, game_id):
         game.status = Game.Status.FINISHED
         game.result = Game.Result.DRAW
         game.save(update_fields=['status', 'result'])
+        schedule_finished_review(game)
     return JsonResponse({'status': game.status, 'result': game.result})
 
 

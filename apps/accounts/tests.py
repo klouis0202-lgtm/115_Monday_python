@@ -15,6 +15,26 @@ class GoogleLoginTests(TestCase):
         self.assertNotContains(response, "使用 Google 登入")
         self.assertContains(response, "登入帳號")
 
+    def test_login_page_with_incomplete_google_credentials(self):
+        app = SocialApp.objects.create(provider="google", name="Google", client_id="test-client", secret=" ")
+        app.sites.add(Site.objects.get_current())
+
+        response = self.client.get(reverse("account_login"))
+
+        self.assertNotContains(response, "使用 Google 登入")
+        self.assertContains(response, "登入帳號")
+
+    def test_login_page_with_conflicting_google_apps(self):
+        site = Site.objects.get_current()
+        for client_id in ("test-first", "test-second"):
+            app = SocialApp.objects.create(provider="google", name="Google", client_id=client_id, secret="test-secret")
+            app.sites.add(site)
+
+        response = self.client.get(reverse("account_login"))
+
+        self.assertNotContains(response, "使用 Google 登入")
+        self.assertContains(response, "登入帳號")
+
     def test_google_button_starts_oauth_and_preserves_next(self):
         app = SocialApp.objects.create(provider="google", name="Google", client_id="test-client", secret="test-secret")
         app.sites.add(Site.objects.get_current())

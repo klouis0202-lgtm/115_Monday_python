@@ -5,7 +5,7 @@ import chess
 from chess.engine import PovScore
 from django.conf import settings
 
-from .gameplay import saved_board
+from .board import saved_board
 from .models import Game
 
 

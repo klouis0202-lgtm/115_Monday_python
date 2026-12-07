@@ -1,4 +1,4 @@
-{% load socialaccount %}
+{% load account_login socialaccount %}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -36,14 +36,14 @@
 {% else %}
 <p class="signup"><a href="{% url 'accounts:legacy_login' %}{% if redirect_field_value %}?{{ redirect_field_name }}={{ redirect_field_value|urlencode }}{% endif %}">使用舊帳號的使用者名稱登入</a></p>
 {% endif %}
-{% get_providers as social_providers %}
-{% for provider in social_providers %}{% if provider.id == 'google' %}
+{% google_login_provider as provider %}
+{% if provider %}
 <div class="social-divider">或使用其他方式登入</div>
 <form method="post" action="{% provider_login_url provider next=redirect_field_value %}">
 {% csrf_token %}
 <button type="submit" class="google-button"><svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.52h3.23c1.89-1.74 2.99-4.3 2.99-7.37z"/><path fill="#34A853" d="M12 22c2.7 0 4.96-.9 6.61-2.4l-3.23-2.52c-.9.6-2.04.96-3.38.96-2.6 0-4.8-1.75-5.59-4.1H3.08v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.41 13.94a6 6 0 0 1 0-3.88v-2.6H3.08a10 10 0 0 0 0 9.08z"/><path fill="#EA4335" d="M12 5.96c1.47 0 2.79.51 3.83 1.5l2.85-2.85A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.92 5.46l3.33 2.6C7.2 7.71 9.4 5.96 12 5.96z"/></svg>使用 Google 登入</button>
 </form>
-{% endif %}{% endfor %}
+{% endif %}
 <p class="signup">還沒有帳號？<a href="{% url 'account_signup' %}{% if redirect_field_value %}?{{ redirect_field_name }}={{ redirect_field_value|urlencode }}{% endif %}">建立帳號 ↗</a></p>
 </section>
 </main><footer class="footer"><span>© {% now "Y" %} ChessOracle</span><span>看見棋盤之外的下一步。</span></footer>

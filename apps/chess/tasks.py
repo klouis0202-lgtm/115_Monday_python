@@ -3,6 +3,8 @@ from time import monotonic
 
 from celery import shared_task
 from django.conf import settings
+from kombu.exceptions import OperationalError
+from redis.exceptions import TimeoutError as RedisTimeout
 
 from .engine import EngineError, EngineManager
 from .models import Game, GameReview
@@ -10,11 +12,39 @@ from .review import (
     is_review_eligible, player_evaluation, replay_positions, review_board, review_fingerprint, review_perspective,
 )
 from .review_moments import assess_key_moves, build_key_moves
-from .review_store import claim_review, finish_review, save_review_progress
+from .review_store import claim_review, fail_queue, finish_review, queue_review, recoverable_reviews, save_review_progress
 
 review_engine = EngineManager(limit=1)
 logger = logging.getLogger(__name__)
 REVIEW_RUN_SECONDS = 120
+
+
+def dispatch_review(review_id, attempt):
+    try:
+        analyse_game_review.apply_async(args=(review_id, str(attempt)), retry=False)
+    except (OperationalError, RedisTimeout, TimeoutError):
+        logger.warning('Could not dispatch chess review %s', review_id)
+        fail_queue(review_id, attempt)
+        return False
+    return True
+
+
+@shared_task(queue='celery', ignore_result=True)
+def recover_game_reviews():
+    if not settings.CHESS_GAME_REVIEW_ENABLED:
+        return
+
+    pending = recoverable_reviews()
+    for review in pending.select_related('game').order_by('expires_at', 'pk')[:20]:
+        game = review.game
+        if not is_review_eligible(game) or review_fingerprint(game) != review.fingerprint:
+            pending.filter(pk=review.pk, attempt=review.attempt).update(
+                status=GameReview.Status.RETRY, attempt=None, expires_at=None,
+            )
+            continue
+        queued, attempt = queue_review(game, review.fingerprint)
+        if attempt is not None:
+            dispatch_review(queued.pk, attempt)
 
 
 def terminal_evaluation(outcome, player_color):

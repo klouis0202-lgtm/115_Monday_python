@@ -200,6 +200,13 @@ STORAGES = {
 }
 
 
+# config/settings/base.py
+
+# 使用者上傳的檔案；開發時實體目錄為專案根目錄的 media/。
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 

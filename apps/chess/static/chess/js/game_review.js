@@ -26,6 +26,7 @@
   let timer;
   let active = true;
   let requested = false;
+  let retryOnOpen = true;
 
   function openReview() {
     review.showModal();
@@ -167,7 +168,10 @@
       const data = await response.json();
       if (!active) return;
       render(data);
-      if (data.state === 'idle' && method === 'GET') nextMethod = 'POST';
+      if (method === 'GET' && (data.state === 'idle' || (retryOnOpen && data.state === 'retry'))) {
+        nextMethod = 'POST';
+      }
+      retryOnOpen = false;
       if (data.state === 'queued' || data.state === 'running') timer = setTimeout(loadReview, 2000);
     } catch (_) {
       if (!active) return;
@@ -201,6 +205,7 @@
   window.addEventListener('pageshow', event => {
     if (event.persisted) {
       active = true;
+      retryOnOpen = true;
       loadReview();
     }
   });
