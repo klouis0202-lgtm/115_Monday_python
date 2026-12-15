@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="zh-Hant">
   <head>
@@ -5,10 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>登出｜ChessOracle</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
   {% include 'chess/partials/dark_theme.html' %}
 {% include 'partials/palette.html' %}
 </head>
   <body class="min-h-screen theme-inset theme-text">
+    {% if user.is_authenticated %}{% include "core/partials/account_header.html" %}{% endif %}
     <main class="mx-auto flex min-h-screen max-w-md items-center px-6 py-12">
       <section class="w-full rounded-3xl border theme-border theme-surface p-8 shadow-sm">
         <a href="{% url 'chess:room-list' %}" class="text-sm font-bold theme-accent">

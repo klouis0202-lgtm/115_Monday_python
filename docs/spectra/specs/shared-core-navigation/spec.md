@@ -1194,3 +1194,51 @@ code:
   - staticfiles/admin/img/icon-info.svg.gz
   - staticfiles/admin/img/icon-calendar.5ecf61f31b5d.svg.gz
 -->
+
+---
+### Requirement: Signed-in players have persistent workspace and logout controls
+
+Signed-in players SHALL have access to Workspace and Logout controls in the upper-right shared site header on the home, workspace, account and game pages. The controls SHALL stay usable while scrolling on desktop and narrow screens. Workspace SHALL open the authenticated workspace home. Logout SHALL require a CSRF-protected POST. Anonymous visitors SHALL NOT see these signed-in controls.
+
+#### Scenario: Signed-in player navigates or signs out from any shared page
+
+- **WHEN** a signed-in player uses the Workspace link or Logout button in the header
+- **THEN** the corresponding action opens the workspace or ends the current session
+
+#### Scenario: Anonymous player visits the public home
+
+- **WHEN** an anonymous visitor opens the public home
+- **THEN** the site header omits the signed-in controls
+
+<!-- @trace
+source: player-group-rooms
+updated: 2026-12-15
+code:
+  - apps/chess/forms.py
+  - apps/chess/group_membership.py
+  - apps/chess/migrations/0020_groupapplication_removed_status.py
+  - apps/chess/models.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/group_member_detail.html
+  - apps/chess/templates/chess/partials/delete_controls.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/templates/chess/room_form.html
+  - apps/chess/templates/chess/room_list.html
+  - apps/chess/tests.py
+  - apps/chess/urls.py
+  - apps/chess/views.py
+  - apps/core/static/core/css/navigation.css
+  - apps/core/templates/core/home.html
+  - apps/core/templates/core/partials/account_actions.html
+  - apps/core/templates/core/partials/account_header.html
+  - apps/core/templates/core/partials/workspace_header.html
+  - apps/core/tests.py
+  - templates/account/logout.html
+tests:
+  - apps/chess/test_group_membership.py
+  - apps/chess/test_player_group_rooms.py
+  - apps/chess/test_room_cache.py
+  - apps/chess/test_room_list.cjs
+  - apps/core/test_signed_in_navigation.py
+-->

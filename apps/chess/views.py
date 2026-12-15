@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Q
 from django.core.paginator import Paginator
 from django.core.cache import cache
 from django.http import HttpResponseBadRequest, JsonResponse
@@ -17,7 +17,10 @@ from redis.exceptions import RedisError
 from apps.accounts.display_names import public_display_name
 
 from .forms import GameForm, GroupJoinForm, RoomForm, RoomGroupForm
-from .group_membership import JoinResult, allow_group_application, decide_group_application, submit_group_application
+from .group_membership import (
+    JoinResult, allow_group_application, decide_group_application, groups_for_player, remove_group_member,
+    submit_group_application,
+)
 from .models import Game, GroupApplication, Room, RoomGroup, new_group_code
 from .board import board_context
 from .review import is_review_eligible
@@ -33,7 +36,7 @@ def room_list_data(request, group_id=None):
     rooms = Room.objects.filter(owner=request.user).select_related('owner', 'owner__profile', 'group')
     query = request.GET.get('q', '').strip() if group_id is None else ''
     if group_id is not None:
-        group = get_object_or_404(RoomGroup, pk=group_id, owner=request.user)
+        group = get_object_or_404(groups_for_player(request.user), pk=group_id)
         rooms = rooms.filter(group=group)
     else:
         rooms = rooms.filter(name__icontains=query)
@@ -60,11 +63,15 @@ def room_list_data(request, group_id=None):
 
 
 @require_POST
-def delete_room(request, room_id):
+def delete_room(request, room_id, group_id=None):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
     with transaction.atomic():
-        get_object_or_404(Room, pk=room_id, owner=request.user).delete()
+        rooms = Room.objects.filter(owner=request.user)
+        if group_id is not None:
+            group = get_object_or_404(RoomGroup.objects.select_for_update(), pk=group_id, owner=request.user)
+            rooms = rooms.filter(group=group)
+        get_object_or_404(rooms, pk=room_id).delete()
         transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
     return JsonResponse({'ok': True})
 
@@ -74,8 +81,12 @@ def delete_group(request, group_id):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
     with transaction.atomic():
-        get_object_or_404(RoomGroup, pk=group_id, owner=request.user).delete()
-        transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
+        group = get_object_or_404(RoomGroup.objects.select_for_update(), pk=group_id, owner=request.user)
+        owner_ids = set(group.rooms.values_list("owner_id", flat=True))
+        owner_ids.add(request.user.pk)
+        group.delete()
+        for owner_id in owner_ids:
+            transaction.on_commit(lambda owner_id=owner_id: invalidate_room_lists(owner_id))
     return JsonResponse({'ok': True})
 
 
@@ -97,24 +108,30 @@ def group_options(request):
 class RoomCreateView(LoginRequiredMixin, View):
     template_name = "chess/room_form.html"
 
-    def get(self, request):
-        return render(request, self.template_name, {"form": RoomForm(user=request.user)})
+    def get(self, request, group_id=None):
+        group = get_object_or_404(groups_for_player(request.user), pk=group_id) if group_id is not None else None
+        form = RoomForm(user=request.user, group=group)
+        return render(request, self.template_name, {"form": form, "group": group})
 
-    def post(self, request):
-        form = RoomForm(request.POST, user=request.user)
+    def post(self, request, group_id=None):
+        groups = groups_for_player(request.user)
+        group = get_object_or_404(groups, pk=group_id) if group_id is not None else None
+        form = RoomForm(request.POST, user=request.user, group=group)
         if form.is_valid():
             try:
                 with transaction.atomic():
                     room = form.save(commit=False)
                     room.owner = request.user
+                    selected_group = group or room.group
+                    if selected_group is not None:
+                        room.group = get_object_or_404(groups.select_for_update(), pk=selected_group.pk)
                     room.save()
-                    form.save_m2m()
                     transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
             except IntegrityError:
                 form.add_error("code", "房間代碼無法使用，請換一個代碼再試一次。")
             else:
                 return redirect("chess:room-detail", room_id=room.id)
-        return render(request, self.template_name, {"form": form}, status=400)
+        return render(request, self.template_name, {"form": form, "group": group}, status=400)
 
 
 class RoomListView(LoginRequiredMixin, View):
@@ -201,8 +218,8 @@ class RoomGroupCreateView(LoginRequiredMixin, View):
                     if not RoomGroup.objects.filter(join_code=group.join_code).exists():
                         raise
                 else:
-                    messages.success(request, "群組已建立，現在可以選擇此群組建立房間。")
-                    return redirect("chess:room-create")
+                    messages.success(request, "群組已建立。")
+                    return redirect("chess:group-detail", group_id=group.pk)
             else:
                 form.add_error(None, "暫時無法產生群組代碼，請稍後再試。")
         return render(request, self.template_name, {"form": form}, status=400)
@@ -214,10 +231,7 @@ class RoomGroupListView(LoginRequiredMixin, View):
 
     def render_groups(self, request, join_form, status=200):
         keyword = request.GET.get("q", "").strip()
-        membership = GroupApplication.objects.filter(
-            group=OuterRef("pk"), applicant=request.user, status=GroupApplication.Status.APPROVED,
-        )
-        groups = RoomGroup.objects.filter(Q(owner=request.user) | Exists(membership)).annotate(
+        groups = groups_for_player(request.user).annotate(
             room_count=Count("rooms", filter=Q(rooms__owner=request.user)),
         )
         if keyword:
@@ -254,22 +268,28 @@ class RoomGroupListView(LoginRequiredMixin, View):
 
 class RoomGroupDetailView(LoginRequiredMixin, View):
     def get(self, request, group_id):
-        membership = GroupApplication.objects.filter(
-            group=OuterRef("pk"), applicant=request.user, status=GroupApplication.Status.APPROVED,
-        )
-        group = get_object_or_404(
-            RoomGroup.objects.filter(Q(owner=request.user) | Exists(membership)), pk=group_id,
-        )
-        if group.owner_id != request.user.pk:
-            return render(request, "chess/group_member_detail.html", {"group": group})
-        pending = group.applications.filter(status=GroupApplication.Status.PENDING).select_related(
+        group = get_object_or_404(groups_for_player(request.user).select_related("owner__profile"), pk=group_id)
+        is_admin = group.owner_id == request.user.pk
+        applications = group.applications.select_related(
             "applicant", "applicant__profile",
         ).order_by("created_at", "pk")
-        applications = [
-            {"id": application.pk, "name": public_display_name(application.applicant), "created": application.created_at}
-            for application in pending
+        members = [
+            {"id": application.pk, "name": public_display_name(application.applicant)}
+            for application in applications.filter(status=GroupApplication.Status.APPROVED).exclude(applicant=group.owner)
         ]
-        return render(request, "chess/group_detail.html", {"group": group, "applications": applications})
+        pending = []
+        if is_admin:
+            pending = [
+                {"id": item.pk, "name": public_display_name(item.applicant), "created": item.created_at}
+                for item in applications.filter(status=GroupApplication.Status.PENDING)
+            ]
+        return render(request, "chess/group_detail.html", {
+            "group": group,
+            "is_group_admin": is_admin,
+            "administrator_name": public_display_name(group.owner),
+            "members": members,
+            "applications": pending,
+        })
 
 
 @login_required
@@ -290,3 +310,19 @@ def review_group_application(request, group_id, application_id):
         else:
             messages.info(request, "這筆申請已審核。")
     return redirect(reverse("chess:group-detail", args=[group_id]) + "#group-applications")
+
+
+@login_required
+@require_POST
+def group_member_remove(request, group_id, application_id):
+    try:
+        removed = remove_group_member(group_id, application_id, request.user)
+    except DatabaseError:
+        logger.exception("Could not remove group member")
+        messages.error(request, "暫時無法移除成員，請稍後再試。")
+    else:
+        if removed:
+            messages.success(request, "已移除群組成員。")
+        else:
+            messages.info(request, "這筆成員資格已失效。")
+    return redirect(reverse("chess:group-detail", args=[group_id]) + "#group-members")

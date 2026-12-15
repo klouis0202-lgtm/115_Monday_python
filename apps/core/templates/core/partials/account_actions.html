@@ -1,0 +1,9 @@
+{% if user.is_authenticated %}
+<div class="site-account-actions" role="group" aria-label="登入帳號操作">
+  <a class="site-account-action" href="{% url 'core:workspace' %}"{% if request.resolver_match.view_name == 'core:workspace' %} aria-current="page"{% endif %}>工作區</a>
+  <form method="post" action="{% url 'account_logout' %}">
+    {% csrf_token %}
+    <button class="site-account-action" type="submit">登出</button>
+  </form>
+</div>
+{% endif %}

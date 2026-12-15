@@ -8,11 +8,10 @@
     {% include "account/partials/avatar.html" with avatar_size="h-10 w-10 text-xl" %}
     <span class="theme-muted">您好，{{ player_name }}</span>
     <a href="{% url 'accounts:display_name' %}" class="rounded-full border theme-border px-4 py-2">修改個人資料</a>
-    <form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button type="submit" class="rounded-full border theme-border px-4 py-2">登出</button></form>
   </div>
   <form method="get" class="paper-card mt-8 flex gap-3 rounded-2xl p-3" data-search><label for="q" class="sr-only">搜尋房間</label><input id="q" name="q" type="search" placeholder="搜尋房間名稱" class="min-w-0 flex-1 bg-transparent px-3 py-2"><button class="rounded-xl theme-primary px-5 py-2 font-bold text-white">搜尋</button></form>
   {% include "chess/partials/room_list_content.html" %}
-  <div class="mt-8 flex flex-wrap justify-center gap-3"><a href="{% url 'chess:group-list' %}" class="rounded-full border theme-border px-6 py-3 font-bold">我的群組</a><a href="{% url 'chess:group-create' %}" class="rounded-full border theme-border px-6 py-3 font-bold">＋ 建立群組</a><a href="{% url 'chess:room-create' %}" class="rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立新房間</a>{% include "chess/partials/delete_controls.html" %}</div>
+  <div class="mt-8 flex flex-wrap justify-center gap-3"><a href="{% url 'chess:group-list' %}" class="rounded-full border theme-border px-6 py-3 font-bold">我的群組</a><a href="{% url 'chess:room-create' %}" class="rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立新房間</a>{% include "chess/partials/delete_controls.html" %}</div>
 </main>
 <script src="{% static 'chess/js/room_list.js' %}" defer></script>
 <script src="{% static 'chess/js/room_delete.js' %}" defer></script>

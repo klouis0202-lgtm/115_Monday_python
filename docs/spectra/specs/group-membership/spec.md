@@ -107,45 +107,106 @@ tests:
 ---
 ### Requirement: Approved members can see basic group information
 
-My Groups SHALL display groups the signed-in player administers or belongs to, with name search. Approved members SHALL be able to view their group's name and their membership status. Group membership SHALL NOT confer group administration or access to group rooms or games.
+My Groups SHALL display groups the signed-in player administers or belongs to, with name search. Administrators and approved members SHALL be able to view the group's name and a roster showing the public display names and roles of the administrator and approved members. Pending or rejected applicants SHALL NOT appear on the roster. Approved members SHALL be able to create and view their own group rooms. Membership SHALL NOT confer group administration or access to another player's rooms or games.
 
 #### Scenario: Approval changes group visibility
 
 - **WHEN** a pending applicant checks My Groups before and after approval
-- **THEN** the group appears only after approval and its link opens basic group information
+- **THEN** the group appears only after approval and its link opens the group information and roster
 
 #### Scenario: Membership does not grant room or management access
 
 - **WHEN** an approved member attempts to open an administrator's room or delete the group
 - **THEN** the system denies those operations
 
+#### Scenario: Group roster shows public names and roles
+
+- **WHEN** a group administrator or approved member opens a group with approved, pending, and rejected applications
+- **THEN** the roster shows the administrator and approved members with their public display names and roles
+
+
 <!-- @trace
-source: group-join-approval
+source: player-group-rooms
 updated: 2026-12-15
 code:
   - apps/chess/forms.py
   - apps/chess/group_membership.py
-  - apps/chess/migrations/0015_roomgroup_join_code.py
-  - apps/chess/migrations/0016_roomgroup_code_default.py
-  - apps/chess/migrations/0017_backfill_group_codes.py
-  - apps/chess/migrations/0018_require_group_code.py
-  - apps/chess/migrations/0019_groupapplication.py
+  - apps/chess/migrations/0020_groupapplication_removed_status.py
   - apps/chess/models.py
-  - apps/chess/static/chess/js/group_code.js
+  - apps/chess/templates/chess/game_detail.html
   - apps/chess/templates/chess/group_detail.html
-  - apps/chess/templates/chess/group_list.html
   - apps/chess/templates/chess/group_member_detail.html
+  - apps/chess/templates/chess/partials/delete_controls.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/templates/chess/room_form.html
+  - apps/chess/templates/chess/room_list.html
+  - apps/chess/tests.py
   - apps/chess/urls.py
   - apps/chess/views.py
-  - apps/core/migrations/0001_initial.py
-  - apps/core/models.py
-  - apps/core/notifications.py
-  - apps/core/static/core/js/workspace_notifications.js
-  - apps/core/templates/core/workspace.html
-  - apps/core/urls.py
-  - apps/core/views.py
+  - apps/core/static/core/css/navigation.css
+  - apps/core/templates/core/home.html
+  - apps/core/templates/core/partials/account_actions.html
+  - apps/core/templates/core/partials/account_header.html
+  - apps/core/templates/core/partials/workspace_header.html
+  - apps/core/tests.py
+  - templates/account/logout.html
 tests:
-  - apps/chess/test_group_code_migration.py
   - apps/chess/test_group_membership.py
-  - apps/core/test_workspace_notifications.py
+  - apps/chess/test_player_group_rooms.py
+  - apps/chess/test_room_cache.py
+  - apps/chess/test_room_list.cjs
+  - apps/core/test_signed_in_navigation.py
+-->
+
+---
+### Requirement: Administrators can remove approved members
+
+The group administrator SHALL be able to remove an approved member from the roster through a confirmed, CSRF-protected POST. The server SHALL require the requesting account to administer the group and SHALL target the specific approved membership. Removing a membership SHALL revoke access to the group and its room creation while preserving the player's own rooms and games. A removed player SHALL be able to apply again and SHALL need fresh approval.
+
+#### Scenario: Administrator removes an approved member
+
+- **WHEN** the administrator removes an approved member
+- **THEN** the member disappears from the roster and loses group access, while retaining access to their own rooms and games
+
+#### Scenario: An unauthorized or stale removal cannot revoke membership
+
+- **WHEN** an ordinary member requests a removal, the administrator targets their own account, or the administrator repeats a removal against an older membership after the player has rejoined
+- **THEN** the current membership remains unchanged
+
+#### Scenario: A removed player applies again
+
+- **WHEN** a removed player requests to join again using the group code
+- **THEN** the application is pending and access resumes only after the administrator approves it
+
+<!-- @trace
+source: player-group-rooms
+updated: 2026-12-15
+code:
+  - apps/chess/forms.py
+  - apps/chess/group_membership.py
+  - apps/chess/migrations/0020_groupapplication_removed_status.py
+  - apps/chess/models.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/group_member_detail.html
+  - apps/chess/templates/chess/partials/delete_controls.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/templates/chess/room_form.html
+  - apps/chess/templates/chess/room_list.html
+  - apps/chess/tests.py
+  - apps/chess/urls.py
+  - apps/chess/views.py
+  - apps/core/static/core/css/navigation.css
+  - apps/core/templates/core/home.html
+  - apps/core/templates/core/partials/account_actions.html
+  - apps/core/templates/core/partials/account_header.html
+  - apps/core/templates/core/partials/workspace_header.html
+  - apps/core/tests.py
+  - templates/account/logout.html
+tests:
+  - apps/chess/test_group_membership.py
+  - apps/chess/test_player_group_rooms.py
+  - apps/chess/test_room_cache.py
+  - apps/chess/test_room_list.cjs
+  - apps/core/test_signed_in_navigation.py
 -->

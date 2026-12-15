@@ -55,6 +55,7 @@ class GroupApplication(models.Model):
         PENDING = "pending", "待審核"
         APPROVED = "approved", "已批准"
         REJECTED = "rejected", "已拒絕"
+        REMOVED = "removed", "已移除"
 
     group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE, related_name="applications")
     applicant = models.ForeignKey(

@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import RoomGroupListView, RoomGroupDetailView, RoomGroupCreateView, GameDetailView, GameCreateView, RoomCreateView, RoomDetailView, RoomListView
-from .views import room_list_data, delete_room, delete_group, group_options, review_group_application
+from .views import room_list_data, delete_room, delete_group, group_options, review_group_application, group_member_remove
 
 from .gameplay import computer_move, engine_analysis, engine_lease, engine_start, game_claim_draw, game_move
 from .review_views import game_review
@@ -11,11 +11,14 @@ urlpatterns = [
     path('api/groups/', group_options, name='group-options'),
     path('api/groups/<int:group_id>/rooms/', room_list_data, name='group-room-list-data'),
     path('api/rooms/<int:room_id>/delete/', delete_room, name='room-delete'),
+    path('api/groups/<int:group_id>/rooms/<int:room_id>/delete/', delete_room, name='group-room-delete'),
     path('api/groups/<int:group_id>/delete/', delete_group, name='group-delete'),
     path("group/", RoomGroupListView.as_view(), name="group-list"),
     path("group/<int:group_id>/", RoomGroupDetailView.as_view(), name="group-detail"),
+    path("group/<int:group_id>/rooms/create/", RoomCreateView.as_view(), name="group-room-create"),
     path("group/<int:group_id>/applications/<int:application_id>/review/",
          review_group_application, name="group-application-review"),
+    path("group/<int:group_id>/members/<int:application_id>/remove/", group_member_remove, name="group-member-remove"),
     path("groups/create/", RoomGroupCreateView.as_view(), name="group-create"),
     path("games/<int:game_id>/claim-draw/", game_claim_draw, name="game-claim-draw"),
     path("games/<int:game_id>/engine/start/", engine_start, name="game-engine-start"),

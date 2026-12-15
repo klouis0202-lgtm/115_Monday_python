@@ -1,15 +1,22 @@
-{% load chess_assets %}
+{% load chess_assets static %}
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
 <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'db0ca029b02f' %}">
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'd48dcef8dd99' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
 <body>
-<header class="header"><div class="wrap">{% include "core/partials/brand.html" with variant="game" %}<a class="back" href="{% url 'chess:room-detail' room.id %}">← 返回分析房間</a></div></header>
+<header class="header signed-in-header">
+  <div class="wrap">
+    {% include "core/partials/brand.html" with variant="game" %}
+    <a class="back" href="{% url 'chess:room-detail' room.id %}">← 返回分析房間</a>
+    {% include "core/partials/account_actions.html" %}
+  </div>
+</header>
 <main class="wrap">
 <div class="intro"><div><p class="kicker">對局工作區</p><h1>{{ game.name }}</h1><p class="sub">{{ room.name }} · 代碼 {{ game.code }} · {{ game.date|date:"Y 年 n 月 j 日" }}</p></div><span class="badge">{{ game.get_status_display }}</span></div>
 {% for message in messages %}<p role="status" class="message">{{ message }}</p>{% endfor %}

@@ -2,12 +2,14 @@ from enum import StrEnum
 
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 
 from apps.accounts.display_names import public_display_name
 from apps.core.models import WorkspaceNotification
 
 from .models import GroupApplication, RoomGroup
+from .room_cache import invalidate_room_lists
 
 
 class JoinResult(StrEnum):
@@ -16,6 +18,13 @@ class JoinResult(StrEnum):
     MEMBER = "member"
     ADMIN = "admin"
     INVALID = "invalid"
+
+
+def groups_for_player(user):
+    approved = GroupApplication.objects.filter(
+        group=OuterRef("pk"), applicant=user, status=GroupApplication.Status.APPROVED,
+    )
+    return RoomGroup.objects.filter(Q(owner=user) | Exists(approved))
 
 
 def allow_group_application(user_id):
@@ -76,3 +85,16 @@ def decide_group_application(group_id, application_id, administrator, decision):
         recipient_id=application.applicant_id, application=application, kind=kind, summary=summary,
     )
     return True
+
+
+@transaction.atomic
+def remove_group_member(group_id, application_id, administrator):
+    group = get_object_or_404(RoomGroup.objects.select_for_update(), pk=group_id, owner=administrator)
+    memberships = group.applications.exclude(applicant=administrator)
+    membership = get_object_or_404(memberships.only("applicant"), pk=application_id)
+    updated = memberships.filter(pk=membership.pk, status=GroupApplication.Status.APPROVED).update(
+        status=GroupApplication.Status.REMOVED,
+    )
+    if updated:
+        transaction.on_commit(lambda: invalidate_room_lists(membership.applicant_id), robust=True)
+    return bool(updated)

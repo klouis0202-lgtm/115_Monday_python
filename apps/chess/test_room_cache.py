@@ -19,6 +19,8 @@ class RoomListCacheTests(TestCase):
         self.url = reverse('chess:room-list-data')
         self.client.force_login(self.owner)
 
+    # spectra-scenario: ajax-list-data / Repeated query
+    # spectra-scenario: ajax-list-data / Separate users and queries
     def test_repeated_request_reuses_result_and_separates_queries(self):
         first = self.client.get(self.url, {'q': 'chess'}).json()
         Room.objects.create(owner=self.owner, name='chess new', code='new')

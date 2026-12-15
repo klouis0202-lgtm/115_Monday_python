@@ -1,19 +1,24 @@
 from django import forms
+
+from .group_membership import groups_for_player
 from .models import GROUP_CODE_ALPHABET, GROUP_CODE_LENGTH, Game, Room, RoomGroup
 
 
 class RoomForm(forms.ModelForm):
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args, user=None, group=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["group"].queryset = RoomGroup.objects.filter(owner=user) if user and user.is_authenticated else RoomGroup.objects.none()
-        self.fields["group"].empty_label = "無"
+        if group is not None:
+            del self.fields["group"]
+        else:
+            field = self.fields["group"]
+            field.queryset = groups_for_player(user) if user and user.is_authenticated else RoomGroup.objects.none()
+            field.empty_label = "無"
 
 
     class Meta:
         model = Room
-        fields = ("name", "code", "group", "special_rules")
+        fields = ("name", "code", "group")
         widgets = {
-            "special_rules": forms.CheckboxSelectMultiple(),
             "name": forms.TextInput(attrs={"placeholder": "例如：義大利開局練習"}),
             "code": forms.TextInput(attrs={"placeholder": "例如：opening01"}),
         }

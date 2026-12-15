@@ -21,15 +21,13 @@ class GroupCodeTests(TestCase):
     def test_code_is_generated_and_visible_only_to_admin(self):
         self.client.force_login(self.owner)
         url = reverse("chess:group-create")
-        self.assertRedirects(
-            self.client.post(url, {"name": "Study group", "join_code": "CUSTOM234567"}),
-            reverse("chess:room-create"),
-        )
+        response = self.client.post(url, {"name": "Study group", "join_code": "CUSTOM234567"})
         group = RoomGroup.objects.get(name="Study group")
         self.assertEqual(group.owner, self.owner)
         self.assertRegex(group.join_code, r"^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}$")
         self.assertNotEqual(group.join_code, "CUSTOM234567")
         detail = reverse("chess:group-detail", args=[group.pk])
+        self.assertRedirects(response, detail)
         self.assertContains(self.client.get(detail), group.join_code)
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(detail).status_code, 404)
@@ -38,11 +36,10 @@ class GroupCodeTests(TestCase):
         RoomGroup.objects.create(owner=self.other, name="Earlier", join_code="222222222222")
         self.client.force_login(self.owner)
         with patch("apps.chess.views.new_group_code", side_effect=["222222222222", "333333333333"]):
-            self.assertRedirects(
-                self.client.post(reverse("chess:group-create"), {"name": "New group"}),
-                reverse("chess:room-create"),
-            )
-        self.assertEqual(RoomGroup.objects.get(owner=self.owner).join_code, "333333333333")
+            response = self.client.post(reverse("chess:group-create"), {"name": "New group"})
+        group = RoomGroup.objects.get(owner=self.owner)
+        self.assertRedirects(response, reverse("chess:group-detail", args=[group.pk]))
+        self.assertEqual(group.join_code, "333333333333")
 
     def test_database_rejects_missing_codes(self):
         for value in ("", None):
@@ -204,11 +201,13 @@ class GroupApplicationTests(TestCase):
         self.assertContains(member_page, self.group.name)
         self.assertNotContains(member_page, self.group.join_code)
         self.assertNotContains(member_page, room.name)
-        for route, pk in (("chess:group-room-list-data", self.group.pk), ("chess:room-detail", room.pk)):
-            self.assertEqual(self.client.get(reverse(route, args=[pk])).status_code, 404)
+        rooms = self.client.get(reverse("chess:group-room-list-data", args=[self.group.pk]))
+        self.assertEqual(rooms.status_code, 200)
+        self.assertEqual(rooms.json()["items"], [])
+        self.assertEqual(self.client.get(reverse("chess:room-detail", args=[room.pk])).status_code, 404)
         self.assertEqual(self.client.post(reverse("chess:group-delete", args=[self.group.pk])).status_code, 404)
         response = self.client.post(reverse("chess:room-create"), {
             "name": "New room", "code": "CANTJOIN", "group": self.group.pk,
         })
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(Room.objects.filter(code="CANTJOIN").exists())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Room.objects.get(code="CANTJOIN").owner, self.player)

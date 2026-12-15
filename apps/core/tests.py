@@ -50,7 +50,9 @@ class AccountLayoutTests(TestCase):
         template = Template(source)
         for authenticated, label in ((True, "我的房間"), (False, "登入")):
             with self.subTest(authenticated=authenticated):
-                html = template.render(Context({"user": SimpleNamespace(is_authenticated=authenticated)}))
+                html = template.render(Context({
+                    "user": SimpleNamespace(is_authenticated=authenticated), "csrf_token": "layout-test-token",
+                }))
                 for value in (label, "返回首頁", "Account title", 'name="account-test"',
                               "Account content", "accountTest()", "core/css/navigation.css"):
                     self.assertIn(value, html)

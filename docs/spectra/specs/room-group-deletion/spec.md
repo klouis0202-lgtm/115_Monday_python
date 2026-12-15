@@ -87,3 +87,51 @@ code:
   - staticfiles/chess/js/room_list.f6295a1674f9.js.gz
   - test-api.py
 -->
+
+---
+### Requirement: Group pages scope room deletion to the current group
+
+The group page SHALL offer only rooms owned by the group administrator within the current group for room deletion. The group-scoped deletion endpoint SHALL verify the authenticated administrator, room ownership and room group before deleting. Requests targeting rooms outside the current group or owned by someone else SHALL return 404. My Rooms SHALL continue to allow the user to delete their own rooms across groups and without a group.
+
+#### Scenario: Group room deletion lists only the administrator's rooms in that group
+
+- **WHEN** an administrator opens room deletion from a group page
+- **THEN** the choices contain only their rooms in the current group
+
+#### Scenario: Group room deletion rejects rooms from other scopes
+
+- **WHEN** a group-scoped request targets a room in another group, an ungrouped room, or a room owned by another player
+- **THEN** the endpoint returns 404 and leaves the room unchanged
+
+<!-- @trace
+source: player-group-rooms
+updated: 2026-12-15
+code:
+  - apps/chess/forms.py
+  - apps/chess/group_membership.py
+  - apps/chess/migrations/0020_groupapplication_removed_status.py
+  - apps/chess/models.py
+  - apps/chess/templates/chess/game_detail.html
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/group_member_detail.html
+  - apps/chess/templates/chess/partials/delete_controls.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/templates/chess/room_form.html
+  - apps/chess/templates/chess/room_list.html
+  - apps/chess/tests.py
+  - apps/chess/urls.py
+  - apps/chess/views.py
+  - apps/core/static/core/css/navigation.css
+  - apps/core/templates/core/home.html
+  - apps/core/templates/core/partials/account_actions.html
+  - apps/core/templates/core/partials/account_header.html
+  - apps/core/templates/core/partials/workspace_header.html
+  - apps/core/tests.py
+  - templates/account/logout.html
+tests:
+  - apps/chess/test_group_membership.py
+  - apps/chess/test_player_group_rooms.py
+  - apps/chess/test_room_cache.py
+  - apps/chess/test_room_list.cjs
+  - apps/core/test_signed_in_navigation.py
+-->

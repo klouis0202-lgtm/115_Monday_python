@@ -18,6 +18,7 @@ class RoomListApiTests(TestCase):
             Room.objects.create(name=f'Match {i}', code=f'm{i}', owner=self.owner, group=self.group)
         Room.objects.create(name='Match other', code='other', owner=self.other)
 
+    # spectra-scenario: ajax-list-data / Search and pagination
     def test_authentication_pagination_search_and_boundaries(self):
         url = reverse('chess:room-list-data')
         self.assertEqual(self.client.get(url).status_code, 401)
@@ -94,6 +95,37 @@ class DeletionTests(TestCase):
             self.assertContains(response, 'data-delete-group')
         response = self.client.get(reverse('chess:group-options'))
         self.assertEqual([x['name'] for x in response.json()['items']], ['Group'])
+
+    # spectra-scenario: room-group-deletion / Group room deletion lists only the administrator's rooms in that group
+    def test_group_uses_scoped_room_choices_and_deletion_route(self):
+        other_group = RoomGroup.objects.create(name="Other group", owner=self.owner)
+        Room.objects.create(name="Elsewhere", code="elsewhere", owner=self.owner, group=other_group)
+        Room.objects.create(name="In group, other owner", code="other-room", owner=self.other, group=self.group)
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("chess:group-detail", args=[self.group.pk]))
+        options_url = reverse("chess:group-room-list-data", args=[self.group.pk])
+        self.assertContains(response, f'data-room-options="{options_url}"')
+        self.assertContains(response, f'data-room-delete="{reverse("chess:group-room-delete", args=[self.group.pk, 0])}"')
+        items = self.client.get(options_url, {"page": 1}).json()["items"]
+        self.assertEqual([item["id"] for item in items], [self.room.pk])
+
+    # spectra-scenario: room-group-deletion / Group room deletion rejects rooms from other scopes
+    def test_group_room_deletion_rejects_rooms_outside_the_current_scope(self):
+        other_group = RoomGroup.objects.create(name="Other group", owner=self.owner)
+        elsewhere = Room.objects.create(name="Elsewhere", code="elsewhere", owner=self.owner, group=other_group)
+        personal = Room.objects.create(name="Personal", code="personal", owner=self.owner)
+        other = Room.objects.create(name="Other owner", code="other-room", owner=self.other, group=self.group)
+        self.client.force_login(self.owner)
+        for room in (elsewhere, personal, other):
+            url = reverse("chess:group-room-delete", args=[self.group.pk, room.pk])
+            self.assertEqual(self.client.post(url).status_code, 404)
+            self.assertTrue(Room.objects.filter(pk=room.pk).exists())
+
+        url = reverse("chess:group-room-delete", args=[self.group.pk, self.room.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertFalse(Game.objects.filter(pk=self.game.pk).exists())
+        self.assertEqual(self.client.post(reverse("chess:room-delete", args=[personal.pk])).status_code, 200)
 
 
 @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
@@ -236,30 +268,19 @@ class ChessRoomTests(TestCase):
         response = self.client.get(self.detail)
         self.assertContains(response, reverse("chess:game-detail", args=[game.pk]))
 
-    def test_special_rule_selection(self):
+    def test_legacy_special_rule_defaults_remain_available(self):
         from .models import SpecialRule
         rules = SpecialRule.objects.all()
         self.assertEqual(list(rules.values_list("name", flat=True)), ["王車易位", "兵的升變", "吃過路兵"])
-        self.client.force_login(self.owner)
-        url = reverse("chess:room-create")
-        self.assertContains(self.client.get(url), 'type="checkbox"', count=3)
-        ids = list(rules.values_list("id", flat=True))
-        for index, selected in enumerate([[], ids[:2], ids]):
-            response = self.client.post(url, {"name": "Rules", "code": "rules" + str(index), "special_rules": selected})
-            self.assertEqual(response.status_code, 302)
-            room = Room.objects.get(code="rules" + str(index))
-            self.assertEqual(set(room.special_rules.values_list("id", flat=True)), set(selected))
-        before = Room.objects.count()
-        self.assertEqual(self.client.post(url, {"name": "Invalid", "code": "invalid", "special_rules": [999999]}).status_code, 400)
-        self.assertEqual(Room.objects.count(), before)
 
     def test_groups_create_assign_none_and_owner_isolation(self):
         from .models import RoomGroup
         group_url = reverse("chess:group-create")
         self.assertEqual(self.client.get(group_url).status_code, 302)
         self.client.force_login(self.owner)
-        self.assertRedirects(self.client.post(group_url, {"name": "My study group"}), reverse("chess:room-create"))
+        response = self.client.post(group_url, {"name": "My study group"})
         group = RoomGroup.objects.get(owner=self.owner)
+        self.assertRedirects(response, reverse("chess:group-detail", args=[group.pk]))
         self.assertEqual(self.client.post(group_url, {"name": group.name}).status_code, 400)
         foreign = RoomGroup.objects.create(name="Private foreign group", owner=self.other)
         create = reverse("chess:room-create")

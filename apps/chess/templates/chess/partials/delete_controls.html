@@ -1,4 +1,16 @@
-<div data-deletion data-room-options="{% url 'chess:room-list-data' %}" data-group-options="{% url 'chess:group-options' %}" data-room-delete="{% url 'chess:room-delete' 0 %}" data-group-delete="{% url 'chess:group-delete' 0 %}" data-group-list="{% url 'chess:group-list' %}" data-current-group="{{ group.pk|default:'' }}" data-login="{% url 'account_login' %}">
+<div data-deletion
+     {% if group %}
+       data-room-options="{% url 'chess:group-room-list-data' group.pk %}"
+       data-room-delete="{% url 'chess:group-room-delete' group.pk 0 %}"
+     {% else %}
+       data-room-options="{% url 'chess:room-list-data' %}"
+       data-room-delete="{% url 'chess:room-delete' 0 %}"
+     {% endif %}
+     data-group-options="{% url 'chess:group-options' %}"
+     data-group-delete="{% url 'chess:group-delete' 0 %}"
+     data-group-list="{% url 'chess:group-list' %}"
+     data-current-group="{{ group.pk|default:'' }}"
+     data-login="{% url 'account_login' %}">
   {% csrf_token %}
   <button type="button" data-delete-room class="delete-action rounded-full px-6 py-3 font-bold">刪除房間</button>
   <button type="button" data-delete-group class="delete-action rounded-full px-6 py-3 font-bold">刪除群組</button>
