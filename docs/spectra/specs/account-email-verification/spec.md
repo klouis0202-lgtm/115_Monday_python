@@ -74,12 +74,21 @@ tests:
 ---
 ### Requirement: ChessOracle verification messages and page
 
-ChessOracle SHALL provide Traditional Chinese verification email subjects, HTML and plain-text bodies, and a branded code entry page using the shared account layout. Both message bodies SHALL include the same code, its validity period, and instructions to enter it in the browser.
+ChessOracle SHALL provide Traditional Chinese verification email subjects, HTML and plain-text bodies, and a branded code entry page using the shared account layout. Verification email subjects SHALL display the ChessOracle brand once, independent of the Django Site configuration. Both message bodies SHALL include the same code, its validity period, and instructions to enter it in the browser when code verification is used. The subject and code message bodies SHALL NOT display a local Site address. If link verification is enabled and initiated from the public HTTPS site, both message bodies SHALL contain the same public HTTPS confirmation link.
 
 #### Scenario: Verification message renders both formats
 
+- **GIVEN** the configured Django Site name and domain are `127.0.0.1:8000`
 - **WHEN** allauth renders the initial signup email or a subsequent verification email
-- **THEN** the resulting message contains the ChessOracle brand and both readable formats with the same code and expiry instructions
+- **THEN** the resulting Traditional Chinese subject contains the ChessOracle brand once
+- **AND** the HTML and plain-text bodies contain the same code, expiry, and browser-entry instructions
+- **AND** neither the subject nor either body contains the local Site address
+
+#### Scenario: Link verification uses the public HTTPS site
+
+- **GIVEN** link verification is enabled and the Django Site domain is a loopback address
+- **WHEN** verification is initiated from the public HTTPS site
+- **THEN** the plain-text and HTML bodies contain the same public HTTPS confirmation URL with the confirmation route and token
 
 #### Scenario: Verification page provides recovery
 
@@ -87,28 +96,15 @@ ChessOracle SHALL provide Traditional Chinese verification email subjects, HTML 
 - **THEN** the page shows a labeled code field, any form errors, and the resend action when allauth permits it
 
 <!-- @trace
-source: resend-signup-email-verification
-updated: 2026-12-06
+source: brand-account-emails
+updated: 2026-12-15
 code:
-  - apps/accounts/middleware.py
   - config/settings/base.py
-  - templates/account/email/email_confirmation_message.html
-  - test_email_text.py
+  - templates/account/email/base_message.txt
   - templates/account/email/email_confirmation_signup_subject.txt
-  - templates/account/email/verification_body.html
-  - templates/account/email/email_confirmation_message.txt
-  - .env.example
-  - templates/account/email/email_confirmation_signup_message.txt
-  - templates/account/email/verification_body.txt
-  - templates/account/verification_email_unavailable.html
-  - test_email_otp.py
-  - templates/account/confirm_email_verification_code.html
   - templates/account/email/email_confirmation_subject.txt
-  - templates/account/email/email_confirmation_signup_message.html
-  - apps/accounts/email_backend.py
 tests:
-  - apps/accounts/test_email_backend.py
-  - apps/accounts/test_email_verification.py
-  - apps/accounts/test_resend_signup.py
   - apps/accounts/test_email_templates.py
+  - apps/accounts/test_password_recovery.py
+  - apps/accounts/test_resend_signup.py
 -->

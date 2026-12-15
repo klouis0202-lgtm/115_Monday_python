@@ -2,7 +2,9 @@ import re
 from unittest.mock import Mock, patch
 
 from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
+from django.contrib.sites.models import Site
 from django.core.mail import get_connection
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -42,7 +44,14 @@ class ResendSignupTests(TestCase):
         self.assertNotIn(SESSION_KEY, self.client.session)
         self.assertFalse(EmailAddress.objects.get(email=self.email).verified)
 
+    # spectra-scenario: account-email-verification / Verification message renders both formats
     def test_signup_uses_configured_resend_backend_through_verification(self):
+        local_site_address = "127.0.0.1:8000"
+        self.addCleanup(Site.objects.clear_cache)
+        Site.objects.update_or_create(
+            pk=settings.SITE_ID,
+            defaults={"name": local_site_address, "domain": local_site_address},
+        )
         response = Mock(status_code=201)
         response.json.return_value = {"id": "test-resend-id"}
         with patch("apps.accounts.email_backend.requests.post", return_value=response) as post:
@@ -54,9 +63,11 @@ class ResendSignupTests(TestCase):
         payload = post.call_args.kwargs["json"]
         self.assertEqual(payload["from"], "ChessOracle <mail@example.com>")
         self.assertEqual(payload["to"], [self.email])
-        self.assertIn("ChessOracle", payload["subject"])
+        self.assertEqual(payload["subject"], "ChessOracle｜驗證你的註冊信箱")
         (code,) = re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", payload["text"])
         self.assertIn(code, payload["html"])
+        for body in (payload["text"], payload["html"]):
+            self.assertNotIn(local_site_address, body)
         result = self.client.post(code_url, {"action": "verify", "code": code})
         self.assertEqual(result.status_code, 302)
         address = EmailAddress.objects.get(email=self.email)

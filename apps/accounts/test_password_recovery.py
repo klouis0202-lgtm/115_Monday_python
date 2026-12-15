@@ -1,11 +1,14 @@
 from unittest.mock import Mock, patch
 
 from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
+from django.contrib.sites.models import Site
 from django.core import mail
 from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import gettext
 from requests import Timeout
 
 from .email_backend import ResendDeliveryError
@@ -54,7 +57,15 @@ class PasswordRecoveryTests(TestCase):
             self.complete_url, {"password1": password, "password2": confirmation or password}
         )
 
+    # spectra-scenario: email-first-local-accounts / Requesting a reset with or without an eligible account
+    # spectra-scenario: email-first-local-accounts / Reset email presents the ChessOracle brand
     def test_only_eligible_accounts_receive_mail_but_every_address_sees_the_same_page(self):
+        local_site_address = "127.0.0.1:8000"
+        self.addCleanup(Site.objects.clear_cache)
+        Site.objects.update_or_create(
+            pk=settings.SITE_ID,
+            defaults={"name": local_site_address, "domain": local_site_address},
+        )
         self.create_account(self.email)
         self.create_account("unverified@example.com", verified=False)
         self.create_account("inactive@example.com", active=False)
@@ -75,9 +86,20 @@ class PasswordRecoveryTests(TestCase):
                     client = Client()
                     self.assert_generic_code_page(self.request_code(email, client), client)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [self.email])
-        self.assertIn(self.code, mail.outbox[0].body)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, [self.email])
+        self.assertTrue(message.subject.startswith("ChessOracle｜"))
+        self.assertEqual(message.subject.count("ChessOracle"), 1)
+        self.assertNotIn(local_site_address, message.subject)
+        self.assertIn("ChessOracle", message.body)
+        self.assertNotIn(local_site_address, message.body)
+        self.assertIn(self.code, message.body)
+        self.assertIn(
+            gettext("Your password reset code is listed below. Please enter it in your open browser window."),
+            message.body,
+        )
 
+    # spectra-scenario: email-first-local-accounts / Delivery fails
     @override_settings(
         EMAIL_BACKEND="apps.accounts.email_backend.ResendEmailBackend",
         RESEND_API_KEY="mock-token",
@@ -147,6 +169,7 @@ class PasswordRecoveryTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertRedirects(self.submit_code(self.code), reverse("account_complete_password_reset"))
 
+    # spectra-scenario: email-first-local-accounts / Delivery fails
     def test_delivery_failure_during_resend_leaves_current_code_usable(self):
         self.create_account(self.email)
         with patch("allauth.account.adapter.DefaultAccountAdapter.generate_password_reset_code", return_value=self.code):

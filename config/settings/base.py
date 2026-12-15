@@ -100,6 +100,7 @@ ACCOUNT_LOGIN_METHODS = {"email"}
 
 # 註冊後必須完成 Email 驗證，並從驗證連結改為輸入 OTP。
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "ChessOracle｜"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
 
 # OTP 安全規則。

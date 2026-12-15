@@ -394,7 +394,7 @@ tests:
 ---
 ### Requirement: Password recovery by email code
 
-The existing forgot-password entry point SHALL accept an email address. ChessOracle SHALL send a one-time password reset code through the existing Resend backend only to the verified address of a single eligible account. For this proposal, eligibility requires an active account with a usable local password and an unambiguous verified email match. The response SHALL use the same status, next page, copy, and recovery controls for eligible, unknown, and ineligible addresses, including when initiating or repeating a send fails. Malformed email addresses and request limits SHALL be handled independently of account existence. A failed send SHALL grant no new reset authorization.
+The existing forgot-password entry point SHALL accept an email address. ChessOracle SHALL send a one-time password reset code through the existing Resend backend only to the verified address of a single eligible account. For this proposal, eligibility requires an active account with a usable local password and an unambiguous verified email match. The response SHALL use the same status, next page, copy, and recovery controls for eligible, unknown, and ineligible addresses, including when initiating or repeating a send fails. Malformed email addresses and request limits SHALL be handled independently of account existence. A failed send SHALL grant no new reset authorization. The reset code email subject and body SHALL show ChessOracle branding independently of the Django Site configuration and SHALL NOT expose a local Site address. The email SHALL contain the reset code and instructions to enter it in the browser.
 
 #### Scenario: Requesting a reset with or without an eligible account
 
@@ -408,57 +408,26 @@ The existing forgot-password entry point SHALL accept an email address. ChessOra
 - **THEN** the visible outcome matches the response for an unknown email, including the option to request another code within the same request limits
 - **AND** no new code is available for verification and any still-valid previously delivered code for the same reset remains usable
 
+#### Scenario: Reset email presents the ChessOracle brand
+
+- **GIVEN** the configured Django Site name and domain are `127.0.0.1:8000`
+- **WHEN** an eligible account receives a password reset code
+- **THEN** the subject and body show the ChessOracle brand and omit the local Site address
+- **AND** the body contains the issued code and instructs the recipient to enter it in the browser
+
 
 <!-- @trace
-source: email-first-local-accounts
-updated: 2026-12-06
+source: brand-account-emails
+updated: 2026-12-15
 code:
-  - apps/chess/templates/chess/room_list.html
-  - templates/account/email/email_confirmation_signup_message.html
-  - templates/account/email/email_confirmation_message.html
-  - apps/accounts/social_adapter.py
-  - templates/account/email/email_confirmation_signup_message.txt
-  - apps/accounts/email_backend.py
-  - apps/accounts/migrations/0003_legacy_username_cutover.py
-  - apps/accounts/legacy_login.py
-  - apps/accounts/migrations/0002_account_identifiers.py
-  - templates/account/email/email_confirmation_signup_subject.txt
-  - apps/accounts/middleware.py
-  - apps/accounts/models.py
-  - apps/chess/views.py
-  - test_email_text.py
-  - templates/account/login.html
-  - apps/chess/tests.py
-  - .env.example
-  - apps/accounts/display_names.py
-  - apps/accounts/password_recovery.py
-  - test_email_otp.py
-  - templates/account/verification_email_unavailable.html
-  - apps/accounts/urls.py
-  - apps/accounts/signup.py
-  - apps/accounts/tests.py
-  - templates/account/confirm_password_reset_code.html
-  - templates/socialaccount/authentication_error.html
-  - templates/account/confirm_email_verification_code.html
-  - apps/chess/room_cache.py
-  - templates/account/email/verification_body.html
-  - apps/chess/templates/chess/room_detail.html
-  - templates/account/email/verification_body.txt
-  - config/urls.py
-  - templates/account/email/email_confirmation_message.txt
-  - templates/account/password_reset.html
   - config/settings/base.py
+  - templates/account/email/base_message.txt
+  - templates/account/email/email_confirmation_signup_subject.txt
   - templates/account/email/email_confirmation_subject.txt
 tests:
-  - apps/accounts/test_resend_signup.py
-  - apps/accounts/test_account_migration.py
-  - apps/accounts/test_local_login.py
-  - apps/chess/test_player_name_privacy.py
-  - apps/accounts/test_email_verification.py
-  - apps/accounts/test_password_recovery.py
   - apps/accounts/test_email_templates.py
-  - apps/accounts/test_email_backend.py
-  - apps/accounts/test_local_signup.py
+  - apps/accounts/test_password_recovery.py
+  - apps/accounts/test_resend_signup.py
 -->
 
 ---
