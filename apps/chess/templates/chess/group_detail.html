@@ -5,10 +5,41 @@
 <main class="mx-auto max-w-4xl px-6 py-12 sm:py-20" data-room-list data-group="{{ group.pk }}" data-url="{% url 'chess:group-room-list-data' group.pk %}" data-login="{% url 'account_login' %}">
   <a href="{% url 'chess:group-list' %}" class="text-sm font-semibold theme-accent">← 返回我的群組</a>
   <header class="mt-6"><p class="text-sm font-bold tracking-widest theme-accent">ChessOracle · 群組</p><h1 class="mt-3 break-words text-3xl font-bold sm:text-5xl">{{ group.name }}</h1><p class="mt-3 theme-muted">建立於 {{ group.created_at|date:"Y/m/d H:i" }} · <span data-total></span></p></header>
+  {% if group.join_code %}
+    <div class="mt-6 flex flex-wrap items-end gap-3">
+      <label class="grid gap-1">群組代碼
+        <input id="group-code" readonly value="{{ group.join_code }}" class="rounded-lg border theme-border theme-surface px-3 py-2 font-mono">
+      </label>
+      <button type="button" data-copy-group-code class="rounded-full border theme-border px-4 py-2">複製代碼</button>
+      <span data-copy-status role="status" class="text-sm theme-muted"></span>
+    </div>
+  {% endif %}
+  <section id="group-applications" class="mt-8 scroll-mt-4" aria-labelledby="group-applications-title">
+    <h2 id="group-applications-title" class="text-xl font-bold">待審核的加入申請</h2>
+    {% for message in messages %}<p role="status" class="mt-2 theme-accent">{{ message }}</p>{% endfor %}
+    <ul class="mt-3 space-y-3">
+      {% for application in applications %}
+        <li class="card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+          <div class="min-w-0">
+            <p class="break-words font-semibold">{{ application.name }}</p>
+            <p class="text-sm theme-muted">{{ application.created|date:"Y/m/d H:i" }}</p>
+          </div>
+          <form method="post" action="{% url 'chess:group-application-review' group.pk application.id %}" class="flex flex-wrap gap-2">
+            {% csrf_token %}
+            <button name="decision" value="approved" class="rounded-full theme-primary px-4 py-2 text-white">批准</button>
+            <button name="decision" value="rejected" class="rounded-full border theme-border px-4 py-2">拒絕</button>
+          </form>
+        </li>
+      {% empty %}
+        <li class="text-sm theme-muted">目前沒有待審核申請。</li>
+      {% endfor %}
+    </ul>
+  </section>
   <h2 class="mt-8 text-xl font-bold">群組內的房間</h2>
   {% include "chess/partials/room_list_content.html" %}
   <div class="mt-8 flex flex-wrap gap-3"><a href="{% url 'chess:room-create' %}" class="inline-flex rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立房間</a>{% include "chess/partials/delete_controls.html" %}</div>
 </main>
 <script src="{% static 'chess/js/room_list.js' %}" defer></script>
 <script src="{% static 'chess/js/room_delete.js' %}" defer></script>
+<script src="{% static 'chess/js/group_code.js' %}" defer></script>
 {% endblock %}

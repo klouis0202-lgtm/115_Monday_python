@@ -1,4 +1,5 @@
 import uuid
+from secrets import choice
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -20,8 +21,19 @@ class SpecialRule(models.Model):
         return self.name
 
 
+GROUP_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+GROUP_CODE_LENGTH = 12
+
+
+def new_group_code():
+    return "".join(choice(GROUP_CODE_ALPHABET) for _ in range(GROUP_CODE_LENGTH))
+
+
 class RoomGroup(models.Model):
     name = models.CharField(max_length=100, verbose_name="群組名稱")
+    join_code = models.CharField(
+        max_length=GROUP_CODE_LENGTH, unique=True, editable=False, default=new_group_code,
+    )
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chess_groups", verbose_name="建立者")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
 
@@ -29,10 +41,36 @@ class RoomGroup(models.Model):
         verbose_name = "群組"
         verbose_name_plural = "群組"
         ordering = ("name", "id")
-        constraints = [models.UniqueConstraint(fields=("owner", "name"), name="unique_chess_group_owner_name")]
+        constraints = [
+            models.UniqueConstraint(fields=("owner", "name"), name="unique_chess_group_owner_name"),
+            models.CheckConstraint(condition=~models.Q(join_code=""), name="chess_group_code_required"),
+        ]
 
     def __str__(self):
         return self.name
+
+
+class GroupApplication(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "待審核"
+        APPROVED = "approved", "已批准"
+        REJECTED = "rejected", "已拒絕"
+
+    group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE, related_name="applications")
+    applicant = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chess_group_applications",
+    )
+    status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("group", "applicant"),
+                condition=models.Q(status__in=("pending", "approved")),
+                name="chess_unique_active_group_application",
+            ),
+        ]
 
 
 class Room(models.Model):

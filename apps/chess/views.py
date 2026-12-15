@@ -1,22 +1,30 @@
+import logging
+
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db import DatabaseError, IntegrityError, transaction
+from django.db.models import Count, Exists, OuterRef, Q
 from django.core.paginator import Paginator
 from django.core.cache import cache
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
 from django.views.decorators.http import require_POST
+from redis.exceptions import RedisError
 
 from apps.accounts.display_names import public_display_name
 
-from .forms import GameForm, RoomForm, RoomGroupForm
-from .models import Game, Room, RoomGroup
+from .forms import GameForm, GroupJoinForm, RoomForm, RoomGroupForm
+from .group_membership import JoinResult, allow_group_application, decide_group_application, submit_group_application
+from .models import Game, GroupApplication, Room, RoomGroup, new_group_code
 from .board import board_context
 from .review import is_review_eligible
 from .room_cache import invalidate_room_lists, room_list_key, room_list_version
+
+
+logger = logging.getLogger(__name__)
 
 
 def room_list_data(request, group_id=None):
@@ -179,31 +187,106 @@ class RoomGroupCreateView(LoginRequiredMixin, View):
     def post(self, request):
         form = RoomGroupForm(request.POST)
         if form.is_valid():
-            try:
-                with transaction.atomic():
-                    group = form.save(commit=False)
-                    group.owner = request.user
-                    group.save()
-            except IntegrityError:
-                form.add_error("name", "你已建立同名群組，請使用其他名稱。")
+            group = form.save(commit=False)
+            group.owner = request.user
+            for _ in range(5):
+                group.join_code = new_group_code()
+                try:
+                    with transaction.atomic():
+                        group.save(force_insert=True)
+                except IntegrityError:
+                    if RoomGroup.objects.filter(owner=request.user, name=group.name).exists():
+                        form.add_error("name", "你已建立同名群組，請使用其他名稱。")
+                        break
+                    if not RoomGroup.objects.filter(join_code=group.join_code).exists():
+                        raise
+                else:
+                    messages.success(request, "群組已建立，現在可以選擇此群組建立房間。")
+                    return redirect("chess:room-create")
             else:
-                messages.success(request, "群組已建立，現在可以選擇此群組建立房間。")
-                return redirect("chess:room-create")
+                form.add_error(None, "暫時無法產生群組代碼，請稍後再試。")
         return render(request, self.template_name, {"form": form}, status=400)
 
 
 class RoomGroupListView(LoginRequiredMixin, View):
     def get(self, request):
-        from django.db.models import Count, Q
+        return self.render_groups(request, GroupJoinForm())
+
+    def render_groups(self, request, join_form, status=200):
         keyword = request.GET.get("q", "").strip()
-        groups = RoomGroup.objects.filter(owner=request.user).annotate(
-            room_count=Count("rooms", filter=Q(rooms__owner=request.user)))
+        membership = GroupApplication.objects.filter(
+            group=OuterRef("pk"), applicant=request.user, status=GroupApplication.Status.APPROVED,
+        )
+        groups = RoomGroup.objects.filter(Q(owner=request.user) | Exists(membership)).annotate(
+            room_count=Count("rooms", filter=Q(rooms__owner=request.user)),
+        )
         if keyword:
             groups = groups.filter(name__icontains=keyword)
-        return render(request, "chess/group_list.html", {"groups": groups, "keyword": keyword})
+        return render(request, "chess/group_list.html", {
+            "groups": groups, "keyword": keyword, "join_form": join_form,
+        }, status=status)
+
+    def post(self, request):
+        form = GroupJoinForm(request.POST)
+        try:
+            if not allow_group_application(request.user.pk):
+                form.add_error(None, "申請次數過多，請稍後再試。")
+                return self.render_groups(request, form, status=429)
+            if not form.is_valid():
+                return self.render_groups(request, form, status=400)
+            result = submit_group_application(form.cleaned_data["join_code"], request.user)
+        except (DatabaseError, RedisError, OSError):
+            logger.exception("Could not submit group application")
+            form.add_error(None, "暫時無法送出申請，請稍後再試。")
+            return self.render_groups(request, form, status=503)
+
+        if result == JoinResult.INVALID:
+            form.add_error("join_code", "找不到這個群組代碼。")
+            return self.render_groups(request, form, status=400)
+        messages.info(request, {
+            JoinResult.ADMIN: "你是這個群組的管理員。",
+            JoinResult.MEMBER: "你已加入這個群組。",
+            JoinResult.PENDING: "已有一筆加入申請等待審核。",
+            JoinResult.SUBMITTED: "已送出加入申請，請等候管理員審核。",
+        }[result])
+        return redirect("chess:group-list")
 
 
 class RoomGroupDetailView(LoginRequiredMixin, View):
     def get(self, request, group_id):
-        group = get_object_or_404(RoomGroup, pk=group_id, owner=request.user)
-        return render(request, "chess/group_detail.html", {"group": group})
+        membership = GroupApplication.objects.filter(
+            group=OuterRef("pk"), applicant=request.user, status=GroupApplication.Status.APPROVED,
+        )
+        group = get_object_or_404(
+            RoomGroup.objects.filter(Q(owner=request.user) | Exists(membership)), pk=group_id,
+        )
+        if group.owner_id != request.user.pk:
+            return render(request, "chess/group_member_detail.html", {"group": group})
+        pending = group.applications.filter(status=GroupApplication.Status.PENDING).select_related(
+            "applicant", "applicant__profile",
+        ).order_by("created_at", "pk")
+        applications = [
+            {"id": application.pk, "name": public_display_name(application.applicant), "created": application.created_at}
+            for application in pending
+        ]
+        return render(request, "chess/group_detail.html", {"group": group, "applications": applications})
+
+
+@login_required
+@require_POST
+def review_group_application(request, group_id, application_id):
+    decision = request.POST.get("decision")
+    if decision not in (GroupApplication.Status.APPROVED, GroupApplication.Status.REJECTED):
+        return HttpResponseBadRequest("請選擇批准或拒絕。")
+
+    try:
+        changed = decide_group_application(group_id, application_id, request.user, decision)
+    except DatabaseError:
+        logger.exception("Could not review group application")
+        messages.error(request, "暫時無法更新申請，請稍後再試。")
+    else:
+        if changed:
+            messages.success(request, "已批准加入申請。" if decision == GroupApplication.Status.APPROVED else "已拒絕加入申請。")
+        else:
+            messages.info(request, "這筆申請已審核。")
+    return redirect(reverse("chess:group-detail", args=[group_id]) + "#group-applications")

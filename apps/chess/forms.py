@@ -1,5 +1,5 @@
 from django import forms
-from .models import Game, Room, RoomGroup
+from .models import GROUP_CODE_ALPHABET, GROUP_CODE_LENGTH, Game, Room, RoomGroup
 
 
 class RoomForm(forms.ModelForm):
@@ -59,3 +59,21 @@ class RoomGroupForm(forms.ModelForm):
         model = RoomGroup
         fields = ("name",)
         widgets = {"name": forms.TextInput(attrs={"placeholder": "例如：開局練習小組"})}
+
+
+class GroupJoinForm(forms.Form):
+    join_code = forms.CharField(
+        label="群組代碼",
+        widget=forms.TextInput(attrs={
+            "autocomplete": "off", "spellcheck": "false", "autocapitalize": "characters",
+            "class": "min-w-0 w-full rounded-lg border theme-border theme-surface px-3 py-2 font-mono",
+        }),
+    )
+
+    def clean_join_code(self):
+        code = self.cleaned_data["join_code"]
+        if len(code) != GROUP_CODE_LENGTH or not code.isascii() or any(
+            character not in GROUP_CODE_ALPHABET for character in code.upper()
+        ):
+            raise forms.ValidationError("找不到這個群組代碼。")
+        return code.upper()
