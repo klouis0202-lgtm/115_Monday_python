@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -161,19 +163,44 @@ class ChessRoomTests(TestCase):
         self.assertEqual(self.client.post(self.create_game, {"player_color": "white"}).status_code, 404)
         self.assertEqual(Game.objects.count(), 0)
 
-    def test_room_form_validates_length_and_unique_code(self):
+    def test_room_form_omits_code_and_requires_name(self):
         self.client.force_login(self.owner)
         url = reverse("chess:room-create")
-        for data in [{"name": "test", "code": "x" * 20}, {"name": "test", "code": "opening"}, {"name": "", "code": "new"}]:
-            self.assertEqual(self.client.post(url, data).status_code, 400)
+        self.assertNotContains(self.client.get(url), 'name="code"')
+        self.assertEqual(self.client.post(url, {"name": ""}).status_code, 400)
         self.assertEqual(Room.objects.count(), 1)
 
-    def test_create_room_sets_owner(self):
+    # spectra-scenario: analysis-room-creation / Server assigns a code to new rooms
+    def test_create_room_sets_owner_and_generates_code(self):
         self.client.force_login(self.owner)
-        response = self.client.post(reverse("chess:room-create"), {"name": "New room", "code": "new"})
-        room = Room.objects.get(code="new")
-        self.assertEqual(room.owner, self.owner)
+        url = reverse("chess:room-create")
+        for data in ({"name": "New room"}, {"name": "Another room", "code": self.room.code}):
+            with self.subTest(data=data):
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 302)
+                room = Room.objects.get(name=data["name"])
+                self.assertEqual(room.owner, self.owner)
+                self.assertRegex(room.code, r"^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}$")
+                self.assertRedirects(response, reverse("chess:room-detail", args=[room.pk]))
+                self.assertContains(self.client.get(response.url), room.code)
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.code, "opening")
+
+    def test_room_creation_retries_a_code_collision(self):
+        self.client.force_login(self.owner)
+        generated_code = "23456789ABCD"
+        with patch("apps.chess.models._new_code", side_effect=[self.room.code, generated_code]):
+            response = self.client.post(reverse("chess:room-create"), {"name": "New room"})
+        room = Room.objects.get(code=generated_code)
         self.assertRedirects(response, reverse("chess:room-detail", args=[room.pk]))
+
+    def test_room_creation_reports_exhausted_code_attempts(self):
+        self.client.force_login(self.owner)
+        with patch("apps.chess.models._new_code", return_value=self.room.code) as generate:
+            response = self.client.post(reverse("chess:room-create"), {"name": "New room"})
+        self.assertContains(response, "暫時無法產生房間代碼", status_code=400)
+        self.assertEqual(generate.call_count, 5)
+        self.assertFalse(Room.objects.filter(name="New room").exists())
 
     def test_game_created_from_starting_position(self):
         self.client.force_login(self.owner)
@@ -285,18 +312,18 @@ class ChessRoomTests(TestCase):
         foreign = RoomGroup.objects.create(name="Private foreign group", owner=self.other)
         create = reverse("chess:room-create")
         self.assertNotContains(self.client.get(create), foreign.name)
-        for index in range(2):
-            self.assertEqual(self.client.post(create, {"name": "Grouped", "code": "grouped" + str(index), "group": group.pk}).status_code, 302)
+        for name in ("Grouped A", "Grouped B"):
+            self.assertEqual(self.client.post(create, {"name": name, "group": group.pk}).status_code, 302)
         self.assertEqual(group.rooms.count(), 2)
-        self.assertEqual(self.client.post(create, {"name": "None", "code": "nogroup"}).status_code, 302)
-        self.assertIsNone(Room.objects.get(code="nogroup").group_id)
+        self.assertEqual(self.client.post(create, {"name": "None"}).status_code, 302)
+        self.assertIsNone(Room.objects.get(name="None").group_id)
         self.assertEqual(self.client.post(create, {"name": "Denied", "code": "denied", "group": foreign.pk}).status_code, 400)
-        self.assertFalse(Room.objects.filter(code="denied").exists())
+        self.assertFalse(Room.objects.filter(name="Denied").exists())
         listing = self.client.get(reverse("chess:room-list-data")).json()["items"]
         self.assertIn("My study group", [room["group_name"] for room in listing])
         self.assertIn(None, [room["group_name"] for room in listing])
         group.delete()
-        self.assertEqual(Room.objects.filter(code__startswith="grouped", group__isnull=True).count(), 2)
+        self.assertEqual(Room.objects.filter(name__startswith="Grouped", group__isnull=True).count(), 2)
 
     def test_group_list_detail_search_and_access(self):
         from .models import RoomGroup

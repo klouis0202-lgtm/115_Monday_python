@@ -21,7 +21,7 @@ from .group_membership import (
     JoinResult, allow_group_application, decide_group_application, groups_for_player, remove_group_member,
     submit_group_application,
 )
-from .models import Game, GroupApplication, Room, RoomGroup, new_group_code
+from .models import Game, GroupApplication, Room, RoomGroup, new_group_code, new_room_code
 from .board import board_context
 from .review import is_review_eligible
 from .room_cache import invalidate_room_lists, room_list_key, room_list_version
@@ -118,19 +118,25 @@ class RoomCreateView(LoginRequiredMixin, View):
         group = get_object_or_404(groups, pk=group_id) if group_id is not None else None
         form = RoomForm(request.POST, user=request.user, group=group)
         if form.is_valid():
-            try:
-                with transaction.atomic():
-                    room = form.save(commit=False)
-                    room.owner = request.user
-                    selected_group = group or room.group
-                    if selected_group is not None:
-                        room.group = get_object_or_404(groups.select_for_update(), pk=selected_group.pk)
-                    room.save()
-                    transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
-            except IntegrityError:
-                form.add_error("code", "房間代碼無法使用，請換一個代碼再試一次。")
-            else:
-                return redirect("chess:room-detail", room_id=room.id)
+            with transaction.atomic():
+                room = form.save(commit=False)
+                room.owner = request.user
+                selected_group = group or room.group
+                if selected_group is not None:
+                    room.group = get_object_or_404(groups.select_for_update(), pk=selected_group.pk)
+                for attempt in range(5):
+                    if attempt:
+                        room.code = new_room_code()
+                    try:
+                        with transaction.atomic():
+                            room.save(force_insert=True)
+                    except IntegrityError:
+                        if not Room.objects.filter(code=room.code).exists():
+                            raise
+                    else:
+                        transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
+                        return redirect("chess:room-detail", room_id=room.id)
+            form.add_error(None, "暫時無法產生房間代碼，請稍後再試。")
         return render(request, self.template_name, {"form": form, "group": group}, status=400)
 
 
@@ -192,6 +198,8 @@ class GameDetailView(LoginRequiredMixin, View):
             and not context["board_error"] and context["turn_color"] != game.player_color
         )
         context["show_game_review"] = is_review_eligible(game)
+        if game.status == Game.Status.FINISHED:
+            context["share_groups"] = groups_for_player(request.user)
         return render(request, "chess/game_detail.html", context)
 
 

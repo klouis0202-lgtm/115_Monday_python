@@ -207,7 +207,7 @@ class GroupApplicationTests(TestCase):
         self.assertEqual(self.client.get(reverse("chess:room-detail", args=[room.pk])).status_code, 404)
         self.assertEqual(self.client.post(reverse("chess:group-delete", args=[self.group.pk])).status_code, 404)
         response = self.client.post(reverse("chess:room-create"), {
-            "name": "New room", "code": "CANTJOIN", "group": self.group.pk,
+            "name": "New room", "group": self.group.pk,
         })
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Room.objects.get(code="CANTJOIN").owner, self.player)
+        self.assertEqual(Room.objects.get(name="New room").owner, self.player)

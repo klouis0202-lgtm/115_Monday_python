@@ -8,7 +8,7 @@ Help players understand how a completed game against Stockfish developed and whi
 
 ### Requirement: Review is available after computer play
 
-When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. If that move shows a checkmate notification, the dialog SHALL open automatically after the notification closes. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. The system SHALL restrict review access and generation to eligible games and their owners.
+When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. If that move shows a checkmate notification, the dialog SHALL open automatically after the notification closes. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. Only the owner of an eligible game SHALL be able to access the private review endpoint or request analysis generation. An administrator or approved member of a group SHALL be able to read existing matching review data for a game through an active share to that group. The shared review endpoint SHALL be read-only and SHALL NOT generate or retry analysis. When matching review data is unavailable, the shared page SHALL report its status and preserve access to valid recorded positions.
 
 #### Scenario: Finished game opens while evaluation is pending
 
@@ -47,37 +47,46 @@ When game review is enabled, the system SHALL offer a post-game review dialog to
 
 #### Scenario: Review requested outside its scope
 
-- **WHEN** a non-owner requests a review, or the owner requests one for an ongoing or legacy game
+- **WHEN** a non-owner requests the private review endpoint, or the owner requests one for an ongoing or legacy game
 - **THEN** the system exposes no review and starts no review work
+
+#### Scenario: Read existing analysis through a valid share
+
+- **GIVEN** an eligible finished game has saved analysis and an active share in the viewer's group
+- **WHEN** an approved member requests analysis through the shared page
+- **THEN** the member sees the matching saved trend and key moves when present
+- **AND** the request does not create, change, or queue analysis
+
+#### Scenario: Shared analysis is not ready
+
+- **WHEN** a member opens a valid share whose matching analysis is missing, pending, disabled, or failed
+- **THEN** the group share shows the analysis status and permits replay of the valid recorded moves
+- **AND** the member cannot start or retry analysis
 
 
 <!-- @trace
-source: chess-check-notifications
-updated: 2026-12-06
+source: group-shared-games
+updated: 2026-12-16
 code:
-  - staticfiles/chess/js/game_review.8d6937466210.js
-  - apps/chess/static/chess/js/game_detail.js
-  - staticfiles/chess/js/game_review.8d6937466210.js.gz
-  - staticfiles/chess/js/game_detail.17a6bff90da6.js
-  - staticfiles/chess/js/game_review.js
+  - apps/chess/group_membership.py
+  - apps/chess/group_share_views.py
+  - apps/chess/migrations/0022_groupgameshare.py
+  - apps/chess/models.py
+  - apps/chess/review_views.py
   - apps/chess/static/chess/js/game_review.js
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/css/game_detail.db0ca029b02f.css
-  - staticfiles/chess/js/game_detail.js
-  - apps/chess/static/chess/css/game_detail.css
-  - apps/chess/gameplay.py
-  - staticfiles/chess/js/game_detail.17a6bff90da6.js.gz
-  - staticfiles/chess/js/game_review.js.gz
-  - staticfiles/chess/css/game_detail.css
+  - apps/chess/static/chess/js/group_game_replay.js
   - apps/chess/templates/chess/game_detail.html
-  - staticfiles/chess/css/game_detail.css.gz
-  - apps/chess/board.py
-  - staticfiles/chess/css/game_detail.db0ca029b02f.css.gz
-  - staticfiles/chess/js/game_detail.js.gz
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/group_game_replay.html
+  - apps/chess/templates/chess/group_shared_games.html
+  - apps/chess/templates/chess/partials/game_review.html
+  - apps/chess/urls.py
+  - apps/chess/views.py
 tests:
-  - apps/chess/test_moves.py
   - apps/chess/test_game_review.cjs
-  - apps/chess/test_computer_moves.py
+  - apps/chess/test_group_game_replay.cjs
+  - apps/chess/test_group_shared_games.py
+  - apps/chess/test_review_page.py
 -->
 
 ---

@@ -12,9 +12,10 @@
   const keySection = document.getElementById('review-key-section');
   const empty = document.getElementById('review-empty');
   const moves = document.getElementById('review-key-moves');
+  const readOnly = review.dataset.readonly === 'true';
   const sides = review.dataset.perspective === 'white'
-    ? {player: '白方', opponent: '黑方'} : {player: '你方', opponent: '電腦'};
-  const csrf = review.querySelector('[name=csrfmiddlewaretoken]').value;
+    ? {player: '白方', opponent: '黑方'} : {player: readOnly ? '分享者' : '你方', opponent: '電腦'};
+  const csrf = review.querySelector('[name=csrfmiddlewaretoken]')?.value;
   const svgNamespace = 'http://www.w3.org/2000/svg';
   const moveLabels = {
     blunder: '重大失誤', conversion: '把握機會', defense: '關鍵防守',
@@ -139,55 +140,65 @@
     latest = data;
     const evaluated = data.points.filter(Boolean).length;
     const message = {
-      idle: '等待分析…',
+      idle: readOnly ? '這局還沒有賽後分析。' : '等待分析…',
       queued: '賽後分析已加入佇列。',
       running: `正在分析 · ${evaluated} / ${data.points.length} 個局面`,
-      retry: '分析未完成。可以重試，已完成的評估會保留。',
+      retry: readOnly ? '賽後分析尚未完成。' : '分析未完成。可以重試，已完成的評估會保留。',
       invalid: '儲存的棋譜無法驗證，無法產生賽後回顧。',
+      disabled: '這局目前無法提供賽後分析。',
+      unavailable: '暫時無法載入賽後分析。',
       complete: '',
     };
     pageStatus.textContent = status.textContent = message[data.state];
     status.hidden = data.state === 'complete';
-    retry.hidden = data.state !== 'retry';
+    if (retry) retry.hidden = data.state !== 'retry';
     figure.hidden = evaluated === 0 || data.state === 'invalid';
     if (review.open && !figure.hidden) drawChart(data.points, data.key_moves);
     if (keySection) renderMoves(data.key_moves, data.state === 'complete');
   }
 
   async function loadReview(method = 'GET') {
-    if (!active || requested) return;
+    if (!active || requested || (readOnly && method !== 'GET')) return;
     clearTimeout(timer);
     requested = true;
-    retry.disabled = true;
+    if (retry) retry.disabled = true;
     let nextMethod;
     try {
-      const response = await fetch(review.dataset.url, {
-        method, headers: {'Accept': 'application/json', 'X-CSRFToken': csrf},
-      });
+      const headers = {'Accept': 'application/json'};
+      if (csrf) headers['X-CSRFToken'] = csrf;
+      const response = await fetch(review.dataset.url, {method, headers});
       if (!response.ok || response.redirected) throw new Error('Review request failed');
       const data = await response.json();
       if (!active) return;
       render(data);
-      if (method === 'GET' && (data.state === 'idle' || (retryOnOpen && data.state === 'retry'))) {
+      if (!readOnly && method === 'GET' && (data.state === 'idle' || (retryOnOpen && data.state === 'retry'))) {
         nextMethod = 'POST';
       }
       retryOnOpen = false;
       if (data.state === 'queued' || data.state === 'running') timer = setTimeout(loadReview, 2000);
     } catch (_) {
       if (!active) return;
-      status.hidden = false;
-      pageStatus.textContent = status.textContent = '暫時無法載入賽後分析。';
-      retry.hidden = false;
+      if (readOnly) {
+        render({state: 'unavailable', points: [], key_moves: []});
+        pointText.hidden = true;
+      } else {
+        status.hidden = false;
+        pageStatus.textContent = status.textContent = '暫時無法載入賽後分析。';
+        retry.hidden = false;
+      }
     } finally {
       requested = false;
-      retry.disabled = false;
+      if (retry) retry.disabled = false;
     }
     if (nextMethod) loadReview(nextMethod);
   }
 
-  openButton.addEventListener('click', openReview);
+  openButton.addEventListener('click', () => {
+    openReview();
+    if (readOnly) loadReview();
+  });
   review.addEventListener('close', () => openButton.focus());
-  retry.addEventListener('click', () => loadReview('POST'));
+  retry?.addEventListener('click', () => loadReview('POST'));
   chart.addEventListener('pointermove', event => {
     if (!latest || !geometry) return;
     const rect = chart.getBoundingClientRect();
@@ -211,11 +222,13 @@
   });
   openButton.hidden = false;
   pageStatus.textContent = status.textContent;
-  const notice = document.getElementById('move-notice');
-  if (notice?.dataset.kind === 'checkmate') {
-    notice.addEventListener('move-notice-closed', openReviewOnFirstView, {once: true});
-  } else {
-    openReviewOnFirstView();
+  if (!readOnly) {
+    const notice = document.getElementById('move-notice');
+    if (notice?.dataset.kind === 'checkmate') {
+      notice.addEventListener('move-notice-closed', openReviewOnFirstView, {once: true});
+    } else {
+      openReviewOnFirstView();
+    }
   }
   loadReview();
 })();

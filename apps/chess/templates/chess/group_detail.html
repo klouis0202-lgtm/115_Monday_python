@@ -6,6 +6,7 @@
   <a href="{% url 'chess:group-list' %}" class="text-sm font-semibold theme-accent">← 返回我的群組</a>
   <header class="mt-6"><p class="text-sm font-bold tracking-widest theme-accent">ChessOracle · 群組</p><h1 class="mt-3 break-words text-3xl font-bold sm:text-5xl">{{ group.name }}</h1><p class="mt-3 theme-muted">建立於 {{ group.created_at|date:"Y/m/d H:i" }} · <span data-total></span></p></header>
   <a href="{% url 'chess:group-room-create' group.pk %}" class="mt-5 inline-flex rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立房間</a>
+  <a href="{% url 'chess:group-shared-games' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">共享棋譜</a>
   <section id="group-members" class="mt-8 scroll-mt-40" aria-labelledby="group-members-title">
     <h2 id="group-members-title" class="text-xl font-bold">群組成員</h2>
     {% for message in messages %}<p role="status" class="mt-2 theme-accent">{{ message }}</p>{% endfor %}

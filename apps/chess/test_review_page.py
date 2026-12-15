@@ -22,9 +22,11 @@ class ReviewPageTest(TestCase):
         game = Game.objects.create(room=self.room, **kwargs)
         return self.client.get(reverse('chess:game-detail', args=[game.pk]))
 
+    # spectra-scenario: post-game-computer-review / Finished game opens while evaluation is pending
     def test_finished_game_shows_result_before_review(self):
         response = self.open_page(mode='computer', status='finished', result='0-1', player_color='black')
         self.assertContains(response, '黑方勝')
+        self.assertContains(response, 'id="chess-board"')
         self.assertContains(response, 'id="game-review"')
         self.assertContains(response, '<dialog class="panel review"')
         self.assertContains(response, 'id="open-game-review"')

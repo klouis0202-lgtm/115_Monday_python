@@ -1,0 +1,61 @@
+{% load chess_assets static %}
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ game.name }}｜共享棋譜｜ChessOracle</title>
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'db0ca029b02f' %}">
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'd48dcef8dd99' %}">
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
+{% include 'partials/palette.html' %}
+</head>
+<body>
+<header class="header signed-in-header">
+  <div class="wrap">
+    {% include "core/partials/brand.html" with variant="game" %}
+    <a class="back" href="{% url 'chess:group-shared-games' share.group_id %}">← 共享棋譜</a>
+    {% include "core/partials/account_actions.html" %}
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div><p class="kicker">{{ share.group.name }} · 共享棋譜</p><h1>{{ game.name }}</h1><p class="sub">{{ sharer_name }} 分享</p></div>
+    <span class="badge">{{ game.get_result_display }}</span>
+  </div>
+  <div class="layout">
+    <section class="board-card" aria-label="棋譜重播">
+      {% if replay %}
+        <div class="board" id="replay-board" role="group" aria-label="重播棋盤">
+        {% for square in squares %}
+          <div class="square{% if square.dark %} dark{% endif %}" data-coordinate="{{ square.coordinate }}" role="img" aria-label="{{ square.label }}">
+            <span class="rank" aria-hidden="true">{{ square.rank }}</span>
+            <span class="piece {{ square.color }}" aria-hidden="true">{{ square.symbol }}</span>
+            <span class="file" aria-hidden="true">{{ square.file }}</span>
+          </div>
+        {% endfor %}
+        </div>
+        <p id="replay-position" role="status">起始局面</p>
+        <div id="replay-controls" hidden>
+          <div class="toolbar">
+            <button type="button" class="outline" data-replay-step="first">起始</button>
+            <button type="button" class="outline" data-replay-step="previous">上一步</button>
+            <button type="button" class="outline" data-replay-step="next">下一步</button>
+            <button type="button" class="outline" data-replay-step="last">末局</button>
+          </div>
+        </div>
+        <noscript><p class="no-js">啟用 JavaScript 可逐步重播。</p></noscript>
+        {{ replay|json_script:"replay-data" }}
+        <script src="{% static 'chess/js/group_game_replay.js' %}" defer></script>
+      {% else %}
+        <p class="error" role="alert" id="replay-unavailable">這局的棋譜無法驗證，無法重播。</p>
+      {% endif %}
+    </section>
+    <aside class="panel" aria-label="賽後分析">
+      {% url 'chess:group-game-review' share.group_id share.pk as shared_review_url %}
+      {% include 'chess/partials/game_review.html' with shared_review_url=shared_review_url %}
+    </aside>
+  </div>
+</main>
+<script src="{% versioned_chess_asset 'chess/js/game_review.js' '290ac84b0219' %}" defer></script>
+</body>
+</html>

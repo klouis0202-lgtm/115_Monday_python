@@ -1,0 +1,35 @@
+{% extends "core/workspace_base.html" %}
+{% block title %}共享棋譜｜{{ group.name }}｜ChessOracle{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-4xl px-6 py-12 sm:py-16">
+  <a href="{% url 'chess:group-detail' group.pk %}" class="text-sm font-semibold theme-accent">← 返回 {{ group.name }}</a>
+  <h1 class="mt-4 text-3xl font-bold">共享棋譜</h1>
+  <ul class="mt-6 space-y-3">
+    {% for share, sharer_name in entries %}
+      <li class="card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+        <div class="min-w-0">
+          <a class="break-words font-semibold theme-accent" href="{% url 'chess:group-game-replay' group.pk share.pk %}">{{ share.game.name }}</a>
+          <p class="mt-1 text-sm theme-muted">{{ share.game.get_result_display }} · {{ sharer_name }} ·
+            <time datetime="{{ share.created_at|date:'c' }}">{{ share.created_at|date:'Y/m/d H:i' }}</time>
+          </p>
+        </div>
+        {% if share.sharer_id == request.user.pk %}
+          <form method="post" action="{% url 'chess:group-game-withdraw' group.pk share.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-full border theme-border px-4 py-2 text-sm">撤回分享</button>
+          </form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li class="theme-muted">這個群組還沒有共享棋譜。</li>
+    {% endfor %}
+  </ul>
+  {% if page.has_other_pages %}
+    <nav class="mt-6 flex items-center gap-4" aria-label="棋譜分頁">
+      {% if page.has_previous %}<a class="theme-accent" href="?page={{ page.previous_page_number }}">上一頁</a>{% endif %}
+      <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
+      {% if page.has_next %}<a class="theme-accent" href="?page={{ page.next_page_number }}">下一頁</a>{% endif %}
+    </nav>
+  {% endif %}
+</main>
+{% endblock %}

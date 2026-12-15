@@ -23,10 +23,19 @@ class SpecialRule(models.Model):
 
 GROUP_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 GROUP_CODE_LENGTH = 12
+ROOM_CODE_LENGTH = 12
+
+
+def _new_code(length):
+    return "".join(choice(GROUP_CODE_ALPHABET) for _ in range(length))
 
 
 def new_group_code():
-    return "".join(choice(GROUP_CODE_ALPHABET) for _ in range(GROUP_CODE_LENGTH))
+    return _new_code(GROUP_CODE_LENGTH)
+
+
+def new_room_code():
+    return _new_code(ROOM_CODE_LENGTH)
 
 
 class RoomGroup(models.Model):
@@ -78,7 +87,9 @@ class Room(models.Model):
     group = models.ForeignKey(RoomGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="rooms", verbose_name="所屬群組")
     special_rules = models.ManyToManyField(SpecialRule, blank=True, related_name="rooms", verbose_name="特殊規則", help_text="可複選，也可以全部不選。")
     name = models.CharField(max_length=100, verbose_name="房間名稱")
-    code = models.CharField(max_length=12, unique=True, verbose_name="房間代碼")
+    code = models.CharField(
+        max_length=ROOM_CODE_LENGTH, unique=True, editable=False, default=new_room_code, verbose_name="房間代碼",
+    )
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                               related_name="owned_rooms", verbose_name="建立者")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
@@ -143,6 +154,21 @@ class Game(models.Model):
 
     def __str__(self):
         return f"{self.name}｜{self.code}"
+
+
+class GroupGameShare(models.Model):
+    group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE, related_name="game_shares")
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="group_shares")
+    sharer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chess_game_shares")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("group", "game"), name="chess_unique_group_game_share"),
+        ]
+        indexes = [
+            models.Index(fields=("group", "-created_at", "-id"), name="chess_share_group_recent_idx"),
+        ]
 
 
 class GameReview(models.Model):

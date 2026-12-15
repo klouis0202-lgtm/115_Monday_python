@@ -3,16 +3,16 @@
   <p id="review-page-status" role="status"></p>
   <noscript><p>啟用 JavaScript 可查看賽後回顧。</p></noscript>
 </div>
-<dialog class="panel review" id="game-review" data-url="{% url 'chess:game-review' game.id %}" data-perspective="{% if game.mode == 'computer' %}player{% else %}white{% endif %}" aria-labelledby="review-heading">
-  {% csrf_token %}
+<dialog class="panel review" id="game-review" {% if shared_review_url %}data-url="{{ shared_review_url }}" data-readonly="true"{% else %}data-url="{% url 'chess:game-review' game.id %}"{% endif %} data-perspective="{% if game.mode == 'computer' %}player{% else %}white{% endif %}" aria-labelledby="review-heading">
+  {% if not shared_review_url %}{% csrf_token %}{% endif %}
   <div class="review-header">
     <h2 id="review-heading">賽後回顧</h2>
     <form method="dialog"><button type="submit" class="outline" autofocus>關閉</button></form>
   </div>
   <p id="review-status" class="review-status" role="status">等待載入賽後分析…</p>
-  <button type="button" class="outline" id="review-retry" hidden>重試分析</button>
+  {% if not shared_review_url %}<button type="button" class="outline" id="review-retry" hidden>重試分析</button>{% endif %}
   <figure class="review-figure" id="review-figure" hidden>
-    <figcaption id="review-legend">Stockfish 局勢評估 · {% if game.mode == 'computer' %}你執{{ game.get_player_color_display }} · 正分對你有利，負分對電腦有利。{% else %}正分有利白方，負分有利黑方。{% endif %}將殺評估顯示在走勢圖的上下緣。</figcaption>
+    <figcaption id="review-legend">Stockfish 局勢評估 · {% if game.mode == 'computer' %}{% if shared_review_url %}分享者執{{ game.get_player_color_display }} · 正分有利分享者，負分有利電腦。{% else %}你執{{ game.get_player_color_display }} · 正分對你有利，負分對電腦有利。{% endif %}{% else %}正分有利白方，負分有利黑方。{% endif %}將殺評估顯示在走勢圖的上下緣。</figcaption>
     <svg id="review-chart" width="100%" height="248" aria-labelledby="review-heading review-legend"></svg>
     <div class="review-axis"><span>起始局面</span><span>實戰落子 →</span></div>
     <p id="review-point" class="review-point" hidden></p>

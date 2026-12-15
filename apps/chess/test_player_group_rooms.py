@@ -45,10 +45,11 @@ class PlayerGroupRoomTests(TestCase):
             with self.subTest(player=player):
                 self.client.force_login(player)
                 self.assertContains(self.client.get(self.detail), f'href="{url}"')
-                self.assertContains(self.client.get(url), self.group.name)
-                code = f"direct{player.pk}"
-                response = self.client.post(url, {"name": "From group", "code": code, "group": self.other_group.pk})
-                room = Room.objects.get(code=code)
+                form_page = self.client.get(url)
+                self.assertContains(form_page, self.group.name)
+                self.assertNotContains(form_page, 'name="code"')
+                response = self.client.post(url, {"name": "From group", "group": self.other_group.pk})
+                room = Room.objects.get(owner=player, name="From group")
                 self.assertRedirects(response, reverse("chess:room-detail", args=[room.pk]))
                 self.assertEqual(room.owner, player)
                 self.assertEqual(room.group, self.group)
@@ -56,22 +57,22 @@ class PlayerGroupRoomTests(TestCase):
     # spectra-scenario: analysis-room-creation / Unauthorized or forged group selection
     def test_unapproved_users_cannot_create_in_the_group(self):
         direct_url = reverse("chess:group-room-create", args=[self.group.pk])
-        payload = {"name": "Forged", "code": "forged", "group": self.group.pk}
+        payload = {"name": "Forged", "group": self.group.pk}
         for player in (self.outside, self.pending, self.rejected):
             with self.subTest(player=player):
                 self.client.force_login(player)
                 self.assertEqual(self.client.get(direct_url).status_code, 404)
                 self.assertEqual(self.client.post(direct_url, payload).status_code, 404)
                 self.assertEqual(self.client.post(reverse("chess:room-create"), payload).status_code, 400)
-        self.assertFalse(Room.objects.filter(code="forged").exists())
+        self.assertFalse(Room.objects.filter(name="Forged").exists())
 
     def test_general_form_supports_personal_and_joined_group_rooms(self):
         self.client.force_login(self.member)
         url = reverse("chess:room-create")
-        for code, group_id in (("personal", None), ("joined", self.group.pk)):
-            response = self.client.post(url, {"name": "Room", "code": code, "group": group_id or ""})
+        for name, group_id in (("Personal room", None), ("Group room", self.group.pk)):
+            response = self.client.post(url, {"name": name, "group": group_id or ""})
             self.assertEqual(response.status_code, 302)
-            self.assertEqual(Room.objects.get(code=code).group_id, group_id)
+            self.assertEqual(Room.objects.get(name=name).group_id, group_id)
 
     # spectra-scenario: ajax-list-data / Approved member sees only owned group rooms
     # spectra-scenario: ajax-list-data / Group access
@@ -151,8 +152,8 @@ class PlayerGroupRoomTests(TestCase):
         legacy.special_rules.add(rule)
         url = reverse("chess:room-create")
         self.assertNotContains(self.client.get(url), 'name="special_rules"')
-        response = self.client.post(url, {"name": "New", "code": "newroom", "special_rules": [rule.pk]})
-        room = Room.objects.get(code="newroom")
+        response = self.client.post(url, {"name": "New", "special_rules": [rule.pk]})
+        room = Room.objects.get(name="New")
         self.assertRedirects(response, reverse("chess:room-detail", args=[room.pk]))
         self.assertFalse(room.special_rules.exists())
         self.assertNotContains(self.client.get(reverse("chess:room-detail", args=[legacy.pk])), rule.name)

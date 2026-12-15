@@ -96,5 +96,6 @@ def remove_group_member(group_id, application_id, administrator):
         status=GroupApplication.Status.REMOVED,
     )
     if updated:
+        group.game_shares.filter(sharer_id=membership.applicant_id).delete()
         transaction.on_commit(lambda: invalidate_room_lists(membership.applicant_id), robust=True)
     return bool(updated)

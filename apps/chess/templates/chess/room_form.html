@@ -16,7 +16,7 @@
 <form method="post" class="mt-8 space-y-5">
 {% csrf_token %}{{ form.non_field_errors }}
 {% for field in form %}<div>{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="mt-2 text-sm theme-muted">{{ field.help_text }}</p>{% endif %}{{ field.errors }}</div>{% endfor %}
-<p class="text-sm theme-muted">房間僅供你的帳號存取；房間代碼不是分享密碼。</p>
+<p class="text-sm theme-muted">建立後會自動分配房間代碼。房間僅供你的帳號存取。</p>
 <button type="submit" class="rounded-full theme-primary px-6 py-3 font-bold text-white">建立房間 →</button>
 </form></section></main>
 {% endblock %}

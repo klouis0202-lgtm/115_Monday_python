@@ -22,18 +22,20 @@ function element(tagName) {
   };
 }
 
-function openFinishedGame(gameId, storage, previousState = null, notice = null, transport = {}) {
+function openFinishedGame(gameId, storage, previousState = null, notice = null, transport = {}, readOnly = false) {
   const elements = new Map();
   const review = {
     ...element('dialog'),
-    dataset: {url: `/chess/games/${gameId}/review/`, perspective: 'white'},
+    dataset: {url: `/chess/games/${gameId}/review/`, perspective: 'white', readonly: String(readOnly)},
     open: false,
     querySelector() { return {value: 'test-token'}; },
     showModal() { this.open = true; },
+    close() { this.open = false; },
   };
   elements.set('game-review', review);
   function getElementById(id) {
     if (id === 'move-notice') return notice;
+    if (readOnly && id === 'review-retry') return null;
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
   }
@@ -59,9 +61,16 @@ function tabStorage() {
   return {getItem: key => values.get(key), setItem: (key, value) => values.set(key, value)};
 }
 
+// spectra-scenario: post-game-computer-review / First visit to a finished game recovers a missed transition
+// spectra-scenario: post-game-computer-review / Review dialog can be dismissed and reopened
 test('first opening of a finished game recovers a missed terminal transition', () => {
   const storage = tabStorage();
-  assert.equal(openFinishedGame(20, storage).review.open, true);
+  const firstVisit = openFinishedGame(20, storage);
+  assert.equal(firstVisit.review.open, true);
+  firstVisit.review.close();
+  assert.equal(firstVisit.review.open, false);
+  firstVisit.openButton.click();
+  assert.equal(firstVisit.review.open, true);
   const revisit = openFinishedGame(20, storage);
   assert.equal(revisit.review.open, false);
   revisit.openButton.click();
@@ -69,6 +78,39 @@ test('first opening of a finished game recovers a missed terminal transition', (
   assert.equal(openFinishedGame(21, storage).review.open, true);
 });
 
+// spectra-scenario: post-game-computer-review / Read existing analysis through a valid share
+// spectra-scenario: post-game-computer-review / Shared analysis is not ready
+test('shared review only reads and stops polling if access is lost', async () => {
+  const requests = [];
+  let poll;
+  const page = openFinishedGame(20, tabStorage(), null, null, {
+    fetch: (_url, {method}) => new Promise(resolve => requests.push({method, resolve})),
+    setTimeout(callback) { poll = callback; },
+    clearTimeout() { poll = undefined; },
+  }, true);
+  async function respond(state, points = []) {
+    assert.equal(requests.length, 1);
+    const request = requests.shift();
+    assert.equal(request.method, 'GET');
+    request.resolve(state
+      ? {ok: true, json: async () => ({state, points, key_moves: []})}
+      : {ok: false, status: 404});
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(page.review.open, false);
+  await respond('retry', [{kind: 'cp', cp: 30}]);
+  assert.equal(requests.length, 0);
+  assert.equal(page.getElementById('review-figure').hidden, false);
+  page.openButton.click();
+  await respond('running', [{kind: 'cp', cp: 30}]);
+  poll();
+  await respond(null);
+  assert.equal(requests.length, 0);
+  assert.equal(poll, undefined);
+  assert.equal(page.getElementById('review-figure').hidden, true);
+});
+
+// spectra-scenario: post-game-computer-review / A completed game opens its review automatically
 test('a terminal transition opens the dialog and consumes its history marker', () => {
   const storage = tabStorage();
   openFinishedGame(20, storage);
@@ -79,6 +121,7 @@ test('a terminal transition opens the dialog and consumes its history marker', (
   assert.equal(openFinishedGame(20, storage, history.state).review.open, false);
 });
 
+// spectra-scenario: post-game-computer-review / A completed game opens its review automatically
 test('automatic review waits until the checkmate notice closes', () => {
   const notice = new EventTarget();
   notice.dataset = {kind: 'checkmate'};
@@ -118,6 +161,7 @@ function reviewRequests() {
   };
 }
 
+// spectra-scenario: post-game-computer-review / Review finishes while the dialog is open
 test('a saved White-perspective chart stays visible while key moves for both sides are added', async () => {
   const review = reviewRequests();
   const chart = review.getElementById('review-chart');

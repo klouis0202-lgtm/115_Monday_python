@@ -12,7 +12,7 @@ class RoomAdmin(admin.ModelAdmin):
     list_display = ("name", "code", "group", "owner", "created_at")
     search_fields = ("name", "code", "owner__username")
     list_filter = ("created_at",)
-    readonly_fields = ("created_at",)
+    readonly_fields = ("code", "created_at")
     list_select_related = ("owner", "group")
 
 

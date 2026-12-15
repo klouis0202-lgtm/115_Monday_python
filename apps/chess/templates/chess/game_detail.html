@@ -40,6 +40,20 @@
 <section class="panel"><h2>Stockfish 對手</h2>
 <dl class="facts"><div><dt>棋力</dt><dd>{{ game.get_computer_strength_display }}</dd></div></dl></section>
 {% endif %}
+{% if share_groups %}
+<section class="panel">
+<h2>分享到群組</h2>
+<form method="post" action="{% url 'chess:game-share' game.pk %}">
+  {% csrf_token %}
+  <label for="share-group">群組</label>
+  <select id="share-group" name="group" required>
+    <option value="">選擇群組</option>
+    {% for group in share_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
+  </select>
+  <button type="submit">分享棋譜</button>
+</form>
+</section>
+{% endif %}
 <section class="panel">
 <h2>棋局分析</h2>
 <p id="engine-status" role="status"{% if board_error or game.status != 'ongoing' %} hidden{% endif %}>Stockfish 啟動中…</p>
@@ -57,6 +71,6 @@
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
 <script src="{% versioned_chess_asset 'chess/js/game_detail.js' '17a6bff90da6' %}"></script>
-{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'bfb4ff186d02' %}" defer></script>{% endif %}
+{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' '290ac84b0219' %}" defer></script>{% endif %}
 </body>
 </html>
