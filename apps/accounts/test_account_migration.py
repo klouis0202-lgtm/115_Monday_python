@@ -74,7 +74,7 @@ class AccountCutoverTests(TransactionTestCase):
         unverified = previous.create(username="unverified-rook", email="unverified@example.com", password=make_password(legacy_password))
         EmailAddress.objects.create(user_id=unverified.pk, email=unverified.email, primary=True)
         without_email = previous.create(username="no-mail-rook", password=make_password(legacy_password))
-        self.migrate(self.after)
+        self.restore_migrations()
 
         main_url = reverse("account_login")
         legacy_url = reverse("accounts:legacy_login")
@@ -106,10 +106,11 @@ class AccountCutoverTests(TransactionTestCase):
         self.assertEqual(client.session[SESSION_KEY], str(new.pk))
 
         # A compatible rollback keeps the expanded schema and its classifications.
-        self.migrate(self.expanded)
-        new.refresh_from_db()
-        self.assertEqual(new.profile.private_username, new_email)
-        self.assertFalse(new.profile.legacy_username_login)
+        rolled_back = self.migrate(self.expanded)
+        profile = rolled_back.get_model("accounts", "UserProfile").objects.get(user_id=new.pk)
+        self.assertEqual(profile.private_username, new_email)
+        self.assertFalse(profile.legacy_username_login)
+        self.restore_migrations()
         for route in (main_url, legacy_url):
             client = Client()
             self.assertEqual(client.post(route, {"login": new.username, "password": password}).status_code, 200)
@@ -117,3 +118,14 @@ class AccountCutoverTests(TransactionTestCase):
         client = Client()
         self.assertEqual(client.post(main_url, {"login": new_email, "password": password}).status_code, 302)
         self.assertEqual(client.session[SESSION_KEY], str(new.pk))
+
+    def test_avatar_migration_preserves_existing_profile(self):
+        self.addCleanup(self.restore_migrations)
+        old_apps = self.migrate(self.after)
+        user = old_apps.get_model("auth", "User").objects.create(username="avatar-player")
+        old_apps.get_model("accounts", "UserProfile").objects.create(user_id=user.pk, display_name="Rook")
+
+        self.restore_migrations()
+        profile = get_user_model().objects.get(pk=user.pk).profile
+        self.assertEqual(profile.display_name, "Rook")
+        self.assertEqual(profile.avatar_key, "")

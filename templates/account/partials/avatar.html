@@ -1,0 +1,6 @@
+<span class="relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full border theme-border theme-surface theme-accent {{ avatar_size }}" role="img" aria-label="大頭貼">
+  <span aria-hidden="true">♟</span>
+  {% if user.profile.avatar_key %}
+    <img src="{% url 'accounts:avatar' %}" alt="" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()">
+  {% endif %}
+</span>

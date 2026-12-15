@@ -16,6 +16,7 @@ class UserProfile(models.Model):
     )
     private_username = models.CharField(max_length=254, blank=True, default="")
     legacy_username_login = models.BooleanField(default=False)
+    avatar_key = models.CharField(max_length=100, blank=True, default="")
 
     class Meta:
         verbose_name = "使用者個人資料"

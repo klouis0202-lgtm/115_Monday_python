@@ -1,11 +1,37 @@
 {% extends "core/workspace_base.html" %}
-{% block title %}修改顯示名稱｜ChessOracle{% endblock %}
+{% block title %}修改個人資料｜ChessOracle{% endblock %}
 {% block workspace_content %}
 <main class="mx-auto max-w-xl px-6 py-12 sm:py-20">
-  <a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 回到我的房間</a>
+  <a href="{% url 'core:workspace' %}" class="text-sm font-semibold theme-accent">← 回到我的工作區</a>
   <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
-    <h1 class="text-3xl font-bold">修改顯示名稱</h1>
-    <form method="post" action="{% url 'accounts:display_name' %}" class="mt-6 space-y-5">
+    <h1 class="text-3xl font-bold">修改個人資料</h1>
+    {% for message in messages %}
+      <p role="status" class="mt-4 theme-accent">{{ message }}</p>
+    {% endfor %}
+    <div class="mt-6 flex flex-wrap items-start gap-5">
+      {% include "account/partials/avatar.html" with avatar_size="h-20 w-20 text-4xl" %}
+      <div class="min-w-0 flex-1 space-y-3">
+        <form method="post" enctype="multipart/form-data" class="space-y-2">
+          {% csrf_token %}
+          {{ avatar_form.avatar.label_tag }}
+          {{ avatar_form.avatar }}
+          <p id="{{ avatar_form.avatar.auto_id }}_helptext" class="text-sm theme-muted">{{ avatar_form.avatar.help_text }}</p>
+          {% if avatar_form.errors %}
+            <div role="alert" class="text-sm text-rose-300">{{ avatar_form.avatar.errors }}{{ avatar_form.non_field_errors }}</div>
+          {% endif %}
+          <button type="submit" name="action" value="avatar_upload" class="rounded-full theme-primary px-4 py-2 font-bold text-white">
+            {% if user.profile.avatar_key %}更換大頭貼{% else %}上傳大頭貼{% endif %}
+          </button>
+        </form>
+        {% if user.profile.avatar_key %}
+          <form method="post">
+            {% csrf_token %}
+            <button type="submit" name="action" value="avatar_remove" class="rounded-full border theme-border px-4 py-2">移除大頭貼</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+    <form method="post" action="{% url 'accounts:display_name' %}" class="mt-8 space-y-5 border-t theme-border pt-6">
       {% csrf_token %}
       <div class="space-y-2">
         {{ form.display_name.label_tag }}

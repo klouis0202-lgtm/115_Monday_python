@@ -1,12 +1,24 @@
 from django.shortcuts import render
+from django.contrib.auth.mixins import LoginRequiredMixin
 
 from django.views.generic import TemplateView
 from django.views import View
+
+from apps.accounts.display_names import public_display_name
 
 
 class HomeView(View):
     def get(self, request):
         return render(request, "core/home.html")
+
+
+class WorkspaceView(LoginRequiredMixin, TemplateView):
+    template_name = "core/workspace.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["player_name"] = public_display_name(self.request.user)
+        return context
 
 class GreetingView(View):
     def get(self, request):
