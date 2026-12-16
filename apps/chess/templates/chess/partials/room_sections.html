@@ -1,0 +1,4 @@
+<nav class="mt-6 flex flex-wrap gap-2 border-b theme-border pb-3" aria-label="房間分區">
+  <a href="{% url 'chess:room-detail' room.pk %}" class="rounded-full px-4 py-2 font-semibold {% if active_section == 'games' %}theme-primary text-white{% else %}border theme-border{% endif %}"{% if active_section == 'games' %} aria-current="page"{% endif %}>對局</a>
+  <a href="{% url 'chess:room-trials' room.pk %}" class="rounded-full px-4 py-2 font-semibold {% if active_section == 'trials' %}theme-primary text-white{% else %}border theme-border{% endif %}"{% if active_section == 'trials' %} aria-current="page"{% endif %}>神諭試煉</a>
+</nav>

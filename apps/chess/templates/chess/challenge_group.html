@@ -1,0 +1,38 @@
+{% extends 'chess/challenge_base.html' %}
+{% load tz %}
+{% block title %}多人神諭試煉{% endblock %}
+{% block content %}
+  <div class="intro">
+    <h1>多人神諭試煉</h1>
+    <a class="back" href="{% url 'chess:group-detail' group.pk %}">返回 {{ group.name }}</a>
+  </div>
+  <div class="layout">
+    <section class="panel">
+      <h2>群組場次</h2>
+      {% if challenges %}
+        <ul>
+          {% for item in challenges %}
+            <li>
+              <a href="{% url 'chess:challenge-play' item.public_id %}">
+                {{ item.name }} · {{ item.reveal_at|timezone:"Asia/Taipei"|date:"m/d H:i" }} 台北時間
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="explanation">這個群組還沒有試煉場次。</p>
+      {% endif %}
+    </section>
+    <section class="panel">
+      <h2>新增多人試煉</h2>
+      {% include 'chess/partials/trial_invitation.html' with invitation_class='explanation' %}
+      <p class="explanation">同房玩家使用相同五題，到了公布時間才會看到解答。</p>
+      {% if preparing %}<p class="message" data-state="preparing" role="status">題庫準備中，請稍後再試。</p>{% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="outline" type="submit">開房</button>
+      </form>
+    </section>
+  </div>
+{% endblock %}

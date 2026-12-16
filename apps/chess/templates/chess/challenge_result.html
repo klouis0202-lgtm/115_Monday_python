@@ -1,0 +1,54 @@
+{% extends 'chess/challenge_play.html' %}
+{% block challenge_result %}
+  {% if scoring %}
+    <section class="panel" data-state="scoring">
+      <h2>已收卷，評分中</h2>
+      <p class="explanation">作答已保存。評分完成後可在試煉紀錄回看。</p>
+      <a class="outline" href="?question={{ question.number }}">更新評分狀態</a>
+    </section>
+  {% endif %}
+  {% if total is not None %}
+    <p class="message" data-state="complete">總分 <strong>{{ total }}／10</strong></p>
+  {% endif %}
+  {% if incomplete %}
+    <p class="message" data-state="incomplete">未完成 · 已答 {{ answer_count }}／5，不列入排名。</p>
+  {% endif %}
+  {% if result %}
+    <div class="layout">
+      {% include 'chess/partials/replay_board.html' %}
+      <section class="panel">
+        <h2>第 {{ question.number }} 題解答</h2>
+        <dl class="facts">
+          <div><dt>我的作答</dt><dd>{{ result.submitted|default:"未作答" }}</dd></div>
+          <div><dt>推薦走法</dt><dd>{{ result.recommended }}</dd></div>
+          <div><dt>得分</dt><dd>{% if result.score is not None %}{{ result.score }}／2{% elif result.submitted %}評分中{% else %}未作答{% endif %}</dd></div>
+        </dl>
+        <p class="explanation">{{ result.comment }}</p>
+        <nav class="toolbar" aria-label="引擎變化">
+          <a class="outline" href="?question={{ question.number }}"{% if not result.show_submitted %} aria-current="page"{% endif %}>推薦變化</a>
+          {% if result.submitted_line %}<a class="outline" href="?question={{ question.number }}&amp;line=submitted"{% if result.show_submitted %} aria-current="page"{% endif %}>我的作答變化</a>{% endif %}
+        </nav>
+      </section>
+    </div>
+  {% endif %}
+  {% if leaderboard_visible %}
+    <section class="panel" aria-labelledby="challenge-leaderboard">
+      <h2 id="challenge-leaderboard">多人排名</h2>
+      {% if standings is None %}
+        <p data-state="ranking-pending" role="status">參賽者評分中，總分和排名會一起公布。</p>
+        <a class="outline" href="?question={{ question.number }}">更新排名</a>
+      {% elif standings %}
+        <table data-state="ranking-complete">
+          <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">總分</th></tr></thead>
+          <tbody>
+            {% for entry in standings %}
+              <tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.total }}／10</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p data-state="ranking-empty">這場試煉沒有人答完五題。</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

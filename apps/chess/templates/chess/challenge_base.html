@@ -1,0 +1,23 @@
+{% load chess_assets static %}
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}神諭試煉{% endblock %}｜ChessOracle</title>
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
+  <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
+  {% include 'partials/palette.html' %}
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="header signed-in-header">
+    <div class="wrap">
+      {% include "core/partials/brand.html" with variant="game" %}
+      <a href="{% url 'chess:challenge-home' %}">神諭試煉</a>
+      {% include "core/partials/account_actions.html" %}
+    </div>
+  </header>
+  <main class="wrap">{% block content %}{% endblock %}</main>
+</body>
+</html>

@@ -1,0 +1,69 @@
+{% extends 'chess/challenge_base.html' %}
+{% load chess_assets tz %}
+{% block head %}
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/challenge.css' '1' %}">
+{% endblock %}
+{% block content %}
+  <div class="intro">
+    <div>
+      {% if trial_room_id %}<a class="back" href="{% url 'chess:room-trials' trial_room_id %}">返回房間的神諭試煉</a>{% endif %}
+      <h1>{{ challenge_label|default:"神諭試煉" }}</h1>
+      {% if reveal_at %}<p>公布時間 <time datetime="{{ reveal_at|date:'c' }}">{{ reveal_at|timezone:"Asia/Taipei"|date:"Y/m/d H:i" }} 台北時間</time></p>{% endif %}
+    </div>
+    <span class="badge">已答 {{ answer_count }}／5</span>
+  </div>
+  {% if question_links %}
+    <nav class="challenge-questions" aria-label="題目">
+      {% for item in question_links %}
+        <a href="?question={{ item.number }}"{% if item.number == question.number %} aria-current="page"{% endif %}>
+          第 {{ item.number }} 題{% if item.answered %} · 已答{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+  {% block challenge_result %}{% endblock %}
+  {% if question and not revealed %}
+    <section class="board-card challenge-card" aria-labelledby="challenge-question-heading">
+      <h2 id="challenge-question-heading">第 {{ question.number }} 題 · {{ question.side_to_move }}走</h2>
+      <div class="board challenge-board" id="challenge-board" role="group" aria-label="{{ question.side_to_move }}走的棋盤">
+        {% with move_from=question.move|slice:":2" move_to=question.move|slice:"2:4" %}
+          {% for square in question.squares %}
+            {% if question.legal_moves %}<button type="button" tabindex="{% if forloop.first %}0{% else %}-1{% endif %}" aria-pressed="false"{% else %}<div role="img"{% endif %}
+              class="square{% if square.dark %} dark{% endif %}{% if square.coordinate == move_from or square.coordinate == move_to %} challenge-recorded{% endif %}"
+              data-coordinate="{{ square.coordinate }}" aria-label="{{ square.label }}">
+              <span class="rank" aria-hidden="true">{{ square.rank }}</span>
+              <span class="piece {{ square.color }}" aria-hidden="true">{{ square.symbol }}</span>
+              <span class="file" aria-hidden="true">{{ square.file }}</span>
+            {% if question.legal_moves %}</button>{% else %}</div>{% endif %}
+          {% endfor %}
+        {% endwith %}
+      </div>
+      {% if question.move %}
+        <p>已提交 <strong>{{ question.move }}</strong></p>
+      {% elif question.legal_moves %}
+        <form id="challenge-submit" method="post" action="{% url 'chess:challenge-answer' challenge_id question.number %}"
+              data-next="{% url 'chess:challenge-play' challenge_id %}">
+          {% csrf_token %}
+          <input type="hidden" name="move" id="challenge-uci">
+          <p id="challenge-status" role="status">先選棋子，再選目的格。</p>
+          <div class="challenge-controls">
+            <label id="challenge-promotion" hidden>
+              升變為
+              <select id="challenge-promotion-piece">
+                <option value="">選擇棋子</option>
+                <option value="q">后</option>
+                <option value="r">車</option>
+                <option value="b">象</option>
+                <option value="n">馬</option>
+              </select>
+            </label>
+            <button id="challenge-confirm" type="submit" disabled>確認這一步</button>
+          </div>
+        </form>
+        <noscript><p>請啟用 JavaScript 後作答。</p></noscript>
+        {{ question.legal_moves|json_script:"challenge-legal-moves" }}
+        <script src="{% versioned_chess_asset 'chess/js/challenge.js' '1' %}" defer></script>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

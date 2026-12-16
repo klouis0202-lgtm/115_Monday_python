@@ -83,6 +83,33 @@ class EngineManager:
 
         return self._search(token, analyse_position)
 
+    def analyse_exact(self, token, board, seconds, *, root_moves=None, multipv=None):
+        """Retain exact scores from completed search depths, even if time ends on a bound."""
+        def analyse_position(engine):
+            by_depth = {}
+            with engine.analysis(
+                board, chess.engine.Limit(time=seconds), root_moves=root_moves, multipv=multipv,
+                info=chess.engine.INFO_SCORE | chess.engine.INFO_PV,
+            ) as stream:
+                for info in stream:
+                    if (info.get("pv") and "score" in info and "depth" in info
+                            and not info.get("lowerbound") and not info.get("upperbound")):
+                        by_depth.setdefault(info["depth"], {})[info.get("multipv", 1)] = info
+            count = multipv or 1
+            partial = []
+            for depth in sorted(by_depth, reverse=True):
+                lines = by_depth[depth]
+                if len(lines) == count and 1 in lines:
+                    full = [lines[rank] for rank in sorted(lines)]
+                    return full if multipv else full[0]
+                if 1 in lines and not partial:
+                    partial = [lines[rank] for rank in sorted(lines)]
+            if multipv:
+                return partial
+            return {}
+
+        return self._search(token, analyse_position)
+
     def play(self, token, board, seconds, strength):
         def play_position(engine):
             skill = engine.options.get('Skill Level')

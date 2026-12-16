@@ -6,9 +6,19 @@ from .gameplay import computer_move, engine_analysis, engine_lease, engine_start
 from .review_views import game_review, group_game_review
 from .replay_views import game_replay
 from .group_share_views import group_game_replay, group_shared_games, share_group_game, withdraw_group_game
+from .challenge_views import (
+    challenge_answer, challenge_group, challenge_history, challenge_home, challenge_play, challenge_start,
+    room_trial_create, room_trials,
+)
 
 app_name = "chess"
 urlpatterns = [
+    path("challenges/", challenge_home, name="challenge-home"),
+    path("challenges/start/", challenge_start, name="challenge-start"),
+    path("group/<int:group_id>/challenges/", challenge_group, name="challenge-group"),
+    path("challenges/<uuid:challenge_id>/", challenge_play, name="challenge-play"),
+    path("challenges/<uuid:challenge_id>/history/", challenge_history, name="challenge-history"),
+    path("challenges/<uuid:challenge_id>/questions/<int:number>/answer/", challenge_answer, name="challenge-answer"),
     path('api/rooms/', room_list_data, name='room-list-data'),
     path('api/groups/', group_options, name='group-options'),
     path('api/groups/<int:group_id>/rooms/', room_list_data, name='group-room-list-data'),
@@ -40,5 +50,7 @@ urlpatterns = [
     path("rooms/", RoomListView.as_view(), name="room-list"),
     path("rooms/create/", RoomCreateView.as_view(), name="room-create"),
     path("rooms/<int:room_id>/", RoomDetailView.as_view(), name="room-detail"),
+    path("rooms/<int:room_id>/trials/", room_trials, name="room-trials"),
+    path("rooms/<int:room_id>/trials/create/", room_trial_create, name="room-trial-create"),
     path("rooms/<int:room_id>/games/create/", GameCreateView.as_view(), name="game-create"),
 ]

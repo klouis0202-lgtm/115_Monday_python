@@ -20,6 +20,26 @@ logger = logging.getLogger(__name__)
 REVIEW_RUN_SECONDS = 120
 
 
+@shared_task(queue="chess-review", ignore_result=True, time_limit=120)
+def process_chess_challenges():
+    from django.core.cache import cache
+
+    from .challenge_analysis import analyze_pending
+    from .challenge_scoring import settle_pending_answers
+    from .challenge_sessions import refresh_pool
+
+    lock = "chess:challenge:worker"
+    if not cache.add(lock, True, timeout=150):
+        return
+    try:
+        settle_pending_answers()
+        refresh_pool()
+        analyze_pending()
+        settle_pending_answers()
+    finally:
+        cache.delete(lock)
+
+
 def dispatch_review(review_id, attempt):
     try:
         analyse_game_review.apply_async(args=(review_id, str(attempt)), retry=False)

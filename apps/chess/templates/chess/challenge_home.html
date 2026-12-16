@@ -1,0 +1,27 @@
+{% extends 'chess/challenge_base.html' %}
+{% block content %}
+  <div class="intro"><h1>神諭試煉</h1></div>
+  <section class="panel">
+    <h2>新增個人試煉</h2>
+    {% include 'chess/partials/trial_invitation.html' with invitation_class='explanation' %}
+    <p class="explanation">每題在棋盤走一手。答完五題後揭曉推薦走法、變化及分數。</p>
+    {% if preparing %}<p class="message" data-state="preparing" role="status">題庫準備中，請稍後再試。</p>{% endif %}
+    <form method="post" action="{% url 'chess:challenge-start' %}">
+      {% csrf_token %}
+      <button class="outline" type="submit">開始或繼續試煉</button>
+    </form>
+  </section>
+  {% if challenges or group_history %}
+    <section class="panel">
+      <h2>我的試煉紀錄</h2>
+      <ul>
+        {% for item in challenges %}
+          <li><a href="{% url 'chess:challenge-play' item.public_id %}">個人試煉 · {{ item.created_at|date:"Y/m/d H:i" }}</a></li>
+        {% endfor %}
+        {% for item in group_history %}
+          <li><a href="{% url 'chess:challenge-history' item.public_id %}">{{ item.name|default:"多人試煉" }} · {{ item.reveal_at|date:"Y/m/d H:i" }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -10,6 +10,7 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]
 
 CELERY_BEAT_SCHEDULE = {
+    **CELERY_BEAT_SCHEDULE,
     'recover-interrupted-game-reviews': {
         'task': 'apps.chess.tasks.recover_game_reviews',
         'schedule': 30.0,

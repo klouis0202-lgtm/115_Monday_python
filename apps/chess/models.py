@@ -198,3 +198,87 @@ class GameReview(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("game", "fingerprint"), name="unique_game_review_fingerprint"),
         ]
+
+
+class Challenge(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    host = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    group = models.ForeignKey(RoomGroup, on_delete=models.SET_NULL, null=True, blank=True)
+    room = models.ForeignKey(Room, on_delete=models.SET_NULL, null=True, blank=True, related_name="trials")
+    name = models.CharField(max_length=100, blank=True)
+    reveal_at = models.DateTimeField(null=True, blank=True)
+    scoring_version = models.CharField(max_length=64)
+    engine_settings = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("group", "-created_at"), name="chess_challenge_group_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(group__isnull=True) | models.Q(reveal_at__isnull=False),
+                name="chess_challenge_group_reveal",
+            ),
+        ]
+
+
+class ChallengeQuestion(models.Model):
+    challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name="questions")
+    number = models.PositiveSmallIntegerField()
+    position_key = models.CharField(max_length=64)
+    history_fen = models.CharField(max_length=100)
+    history_moves = models.JSONField()
+    solution = models.JSONField()
+
+    class Meta:
+        ordering = ("number",)
+        constraints = [
+            models.UniqueConstraint(fields=("challenge", "number"), name="chess_challenge_question_no"),
+            models.UniqueConstraint(fields=("challenge", "position_key"), name="chess_challenge_pos_key"),
+            models.CheckConstraint(condition=models.Q(number__range=(1, 5)), name="chess_challenge_question_range"),
+        ]
+
+
+class ChallengeAnswer(models.Model):
+    question = models.ForeignKey(ChallengeQuestion, on_delete=models.CASCADE, related_name="answers")
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    move = models.CharField(max_length=5)
+    score = models.PositiveSmallIntegerField(null=True)
+    feedback = models.JSONField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("question", "player"), name="chess_challenge_one_answer"),
+            models.CheckConstraint(condition=models.Q(score__range=(0, 2)), name="chess_challenge_score_range"),
+            models.CheckConstraint(
+                condition=models.Q(score__isnull=True, feedback__isnull=True)
+                | models.Q(score__isnull=False, feedback__isnull=False),
+                name="chess_challenge_complete_score",
+            ),
+        ]
+
+
+class ChallengeAnalysis(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    history_fen = models.CharField(max_length=100)
+    history_moves = models.JSONField()
+    engine_settings = models.JSONField()
+    move = models.CharField(max_length=5, blank=True)
+    result = models.JSONField(null=True)
+    expires_at = models.DateTimeField(null=True)
+    attempt = models.UUIDField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("expires_at", "id"), condition=models.Q(result__isnull=True),
+                                name="chess_challenge_pending_idx")]
+
+
+class ChallengePoolPosition(models.Model):
+    source = models.ForeignKey(Game, on_delete=models.CASCADE)
+    analysis = models.ForeignKey(ChallengeAnalysis, on_delete=models.CASCADE)
+    position_key = models.CharField(max_length=64, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("source", "analysis"), name="chess_challenge_pool_source"),
+        ]
