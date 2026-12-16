@@ -16,6 +16,7 @@ The server SHALL assign each new personal or group room a unique code. The creat
 - **THEN** the server saves a unique room code and displays it on the room detail page
 - **AND** any code supplied by the player is ignored
 
+---
 ### Requirement: Group members can create their own rooms
 
 Signed-in players SHALL be able to create a room without a group. Group administrators and approved members SHALL be able to create their own rooms in a group directly from its detail page. The server SHALL recheck eligibility when the form is submitted, assign ownership to the signed-in creator, and use the group in the direct creation route as the room's group. My Groups SHALL provide the player-group creation link. My Rooms and room creation forms SHALL omit group creation links.
@@ -110,4 +111,47 @@ tests:
   - apps/chess/test_room_cache.py
   - apps/chess/test_room_list.cjs
   - apps/core/test_signed_in_navigation.py
+-->
+
+---
+### Requirement: Room owners can rename their available rooms
+
+An available room's detail SHALL offer a rename form to its owner, including for rooms assigned to a group. The server SHALL check room ownership and availability on submission. A valid submission SHALL update only the name, preserve the original room link, code, games, trials and group association, and refresh relevant room lists and name search on the next fetch.
+
+#### Scenario: A player renames a room in a group
+
+- **WHEN** a room owner submits a valid new name from the room detail after loading their room lists
+- **THEN** the existing detail link SHALL show the new name, the personal and accessible group room lists SHALL show the new name, and personal room search SHALL match the new name
+
+#### Scenario: A room rename fails validation or authorization
+
+- **WHEN** the owner submits a blank name or a name beyond the supported length
+- **THEN** the form SHALL display a validation error and preserve the stored name
+- **WHEN** another user attempts to rename the room, including its group's administrator, or the target room has been revoked
+- **THEN** the server SHALL reject the request and preserve the stored name
+
+<!-- @trace
+source: chat-trial-navigation-and-renaming
+updated: 2026-12-16
+code:
+  - apps/chess/challenge_views.py
+  - apps/chess/forms.py
+  - apps/chess/group_chat.py
+  - apps/chess/static/chess/css/group_chat.css
+  - apps/chess/static/chess/js/group_chat.js
+  - apps/chess/templates/chess/challenge_base.html
+  - apps/chess/templates/chess/challenge_group.html
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/partials/group_chat.html
+  - apps/chess/templates/chess/rename_form.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/urls.py
+  - apps/chess/views.py
+tests:
+  - apps/chess/test_challenge_groups.py
+  - apps/chess/test_group_chat.py
+  - apps/chess/test_group_chat_client.cjs
+  - apps/chess/test_group_rename.py
+  - apps/chess/test_room_rename.py
+  - apps/chess/test_room_trials.py
 -->

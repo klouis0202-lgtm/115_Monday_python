@@ -1,6 +1,10 @@
 <section id="group-chat" class="card group-chat rounded-2xl p-4" data-group-chat
          data-url="{% url 'chess:group-chat' group.pk %}" aria-labelledby="group-chat-title">
-  <h2 id="group-chat-title" class="text-xl font-bold">群組聊天</h2>
+  <div class="group-chat-heading">
+    <h2 id="group-chat-title" class="text-xl font-bold">群組聊天</h2>
+    <button type="button" class="rounded-full border theme-border px-3 py-1 text-sm"
+            data-chat-expand aria-haspopup="dialog" aria-controls="expanded-group-chat" hidden>放大</button>
+  </div>
   <p class="theme-muted text-sm" data-chat-load-status role="status"></p>
   <button type="button" class="group-chat-older rounded-full border theme-border px-3 py-1 text-sm"
           data-chat-older hidden>載入較早的訊息</button>
@@ -20,3 +24,8 @@
     <button type="submit" class="rounded-full theme-primary px-4 py-2 font-semibold text-white" data-chat-send>傳送</button>
   </form>
 </section>
+<dialog id="expanded-group-chat" class="expanded-group-chat" aria-labelledby="group-chat-title" data-chat-dialog>
+  <div class="group-chat-dialog-tools">
+    <button type="button" class="rounded-full border theme-border px-3 py-1 text-sm" data-chat-close autofocus>關閉</button>
+  </div>
+</dialog>

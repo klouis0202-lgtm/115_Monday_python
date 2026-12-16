@@ -210,3 +210,47 @@ tests:
   - apps/chess/test_room_list.cjs
   - apps/core/test_signed_in_navigation.py
 -->
+
+---
+### Requirement: Group administrators can rename their groups
+
+The group detail SHALL offer a rename form to the group administrator. A successful submission SHALL update only the group's name, preserve its join code and existing links, and show the new name in the group detail, group list, and relevant room lists on the next fetch. The server SHALL check administrator ownership on submission.
+
+#### Scenario: An administrator renames a group with member-owned rooms
+
+- **WHEN** the administrator submits a valid new name after another room owner has loaded a room list containing the group
+- **THEN** the original group link and join code SHALL remain usable, and the next room list response SHALL show the new group name
+- **AND** this SHALL include a former member's personal room list if it still contains a room assigned to the group
+
+#### Scenario: A group rename fails validation or authorization
+
+- **WHEN** the administrator submits a blank name, a name beyond the supported length, or a name already used by another group they administer
+- **THEN** the form SHALL display the relevant validation error and preserve the stored name
+- **WHEN** someone other than the administrator attempts the rename
+- **THEN** the server SHALL reject the request and preserve the stored name
+
+<!-- @trace
+source: chat-trial-navigation-and-renaming
+updated: 2026-12-16
+code:
+  - apps/chess/challenge_views.py
+  - apps/chess/forms.py
+  - apps/chess/group_chat.py
+  - apps/chess/static/chess/css/group_chat.css
+  - apps/chess/static/chess/js/group_chat.js
+  - apps/chess/templates/chess/challenge_base.html
+  - apps/chess/templates/chess/challenge_group.html
+  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/partials/group_chat.html
+  - apps/chess/templates/chess/rename_form.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/urls.py
+  - apps/chess/views.py
+tests:
+  - apps/chess/test_challenge_groups.py
+  - apps/chess/test_group_chat.py
+  - apps/chess/test_group_chat_client.cjs
+  - apps/chess/test_group_rename.py
+  - apps/chess/test_room_rename.py
+  - apps/chess/test_room_trials.py
+-->

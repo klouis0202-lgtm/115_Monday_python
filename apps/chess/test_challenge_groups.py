@@ -39,6 +39,32 @@ class GroupChallengeTest(TestCase):
         self.answer = reverse("chess:challenge-answer", args=[self.session.public_id, 1])
         self.client.force_login(self.host)
 
+    # spectra-scenario: blind-chess-challenges / An eligible member opens a multiplayer trial
+    # spectra-scenario: blind-chess-challenges / A former member opens their personal trial history
+    def test_return_links_follow_current_group_access(self):
+        self.client.force_login(self.member)
+        room_list = reverse("chess:room-list")
+        group_detail = reverse("chess:group-detail", args=[self.group.pk])
+        history = reverse("chess:challenge-history", args=[self.session.public_id])
+        with patch("apps.chess.challenge_views.timezone.now", return_value=self.cutoff - timedelta(seconds=1)):
+            for path in (self.room, self.play):
+                with self.subTest(path=path):
+                    page = self.client.get(path)
+                    self.assertContains(page, f'href="{room_list}"')
+                    self.assertContains(page, f'href="{group_detail}"')
+            self.assertEqual(self.client.post(self.answer, {"move": "e2e4"}).status_code, 200)
+
+        with patch("apps.chess.challenge_views.timezone.now", return_value=self.cutoff):
+            for path in (self.play, history):
+                with self.subTest(path=path):
+                    page = self.client.get(path)
+                    self.assertContains(page, f'href="{room_list}"')
+                    self.assertContains(page, f'href="{group_detail}"')
+            GroupApplication.objects.filter(pk=self.membership.pk).update(status=GroupApplication.Status.REMOVED)
+            private_result = self.client.get(history)
+            self.assertContains(private_result, f'href="{room_list}"')
+            self.assertNotContains(private_result, f'href="{group_detail}"')
+
     @patch("apps.chess.challenge_views.open_challenge")
     def test_host_form_saves_taipei_time_as_utc_and_rejects_past(self, open_challenge):
         open_challenge.return_value = self.session

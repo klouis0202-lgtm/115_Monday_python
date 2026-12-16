@@ -18,10 +18,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from apps.accounts.avatars import avatar_response
 from apps.accounts.display_names import public_display_name
 from apps.core.notifications import notify_group_chat
 
-from .group_membership import groups_for_player
+from .group_membership import group_players, groups_for_player
 from .models import GroupChatImageDeletion, GroupChatMessage, RoomGroup
 
 
@@ -70,7 +71,8 @@ class ChatPageForm(forms.Form):
         return values
 
 
-def chat_item(message):
+def chat_item(message, *, avatar_allowed):
+    profile = getattr(message.author, "profile", None)
     return {
         "id": str(message.pk),
         "author": public_display_name(message.author) if message.author else "已刪除帳號",
@@ -78,6 +80,8 @@ def chat_item(message):
         "created_at": message.created_at.isoformat(),
         "image_url": reverse("chess:group-chat-image", args=(message.group_id, message.pk))
         if message.image_key else None,
+        "avatar_url": reverse("chess:group-chat-avatar", args=(message.group_id, message.pk))
+        if avatar_allowed and profile and profile.avatar_key else None,
     }
 
 
@@ -98,7 +102,12 @@ def chat_page(request, group):
     page = rows[:PAGE_SIZE]
     if not after:
         page.reverse()
-    return JsonResponse({"items": [chat_item(row) for row in page], "more": len(rows) > PAGE_SIZE})
+    author_ids = {row.author_id for row in page if row.author_id is not None}
+    eligible = set(group_players(group).filter(pk__in=author_ids).values_list("pk", flat=True))
+    return JsonResponse({
+        "items": [chat_item(row, avatar_allowed=row.author_id in eligible) for row in page],
+        "more": len(rows) > PAGE_SIZE,
+    })
 
 
 def send_chat(request, group_id):
@@ -114,7 +123,7 @@ def send_chat(request, group_id):
             request_id = form.cleaned_data["request_id"]
             previous = group.chat_messages.filter(author=request.user, request_id=request_id).first()
             if previous:
-                return JsonResponse(chat_item(previous))
+                return JsonResponse(chat_item(previous, avatar_allowed=True))
             if image := form.cleaned_data["image"]:
                 image_key = f"group-chat/{uuid4().hex}.webp"
                 image_key = storages["user_uploads"].save(image_key, image)
@@ -127,7 +136,7 @@ def send_chat(request, group_id):
             GroupChatImageDeletion.objects.get_or_create(image_key=image_key)
         logger.exception("Unable to save group chat message")
         return JsonResponse({"error": "chat_unavailable"}, status=503)
-    return JsonResponse(chat_item(message), status=201)
+    return JsonResponse(chat_item(message, avatar_allowed=True), status=201)
 
 
 @never_cache
@@ -153,6 +162,18 @@ def group_chat_image(request, group_id, message_id):
     response = FileResponse(image, content_type="image/webp")
     response["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@never_cache
+@login_required
+@require_safe
+def group_chat_avatar(request, group_id, message_id):
+    group = get_object_or_404(groups_for_player(request.user), pk=group_id)
+    message = get_object_or_404(
+        group.chat_messages.filter(author__in=group_players(group)).select_related("author__profile"),
+        pk=message_id,
+    )
+    return avatar_response(message.author)
 
 
 @receiver(post_delete, sender=GroupChatMessage)

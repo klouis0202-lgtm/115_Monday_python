@@ -1,7 +1,13 @@
 {% extends 'core/workspace_base.html' %}
+{% load chess_assets %}
 {% block title %}{{ room.name }} · 神諭試煉｜ChessOracle{% endblock %}
+{% block workspace_head %}
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/trial_management.css' '1' %}">
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/trial_invitation.css' '1' %}">
+{% endblock %}
 {% block workspace_content %}
 <main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
+  {% include 'chess/partials/trial_invitation.html' %}
   <a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 回到我的房間</a>
   <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
     <h1 class="break-words text-3xl font-bold">{{ room.name }}</h1>
@@ -19,7 +25,7 @@
         <li class="rounded-2xl border theme-border p-4">
           <a class="font-semibold theme-accent" href="{% url 'chess:challenge-play' trial.public_id %}">進入試煉 →</a>
           <p class="text-sm theme-muted">{% include 'chess/partials/trial_created_at.html' %}</p>
-          <a class="mt-2 inline-block rounded-full border theme-border px-4 py-2 text-sm" href="{% url 'chess:challenge-delete' trial.public_id %}">刪除試煉</a>
+          {% include 'chess/partials/trial_management.html' with trial=trial only %}
         </li>
       {% empty %}
         <li class="rounded-2xl border border-dashed theme-border p-5 theme-muted">{% if date_filter.date.value %}沒有符合日期的試煉。{% else %}這個房間還沒有試煉紀錄。{% endif %}</li>

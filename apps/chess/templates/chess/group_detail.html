@@ -11,6 +11,9 @@
   <a href="{% url 'chess:group-room-create' group.pk %}" class="mt-5 inline-flex rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立房間</a>
   <a href="{% url 'chess:group-shared-games' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">共享棋譜</a>
   <a href="{% url 'chess:challenge-group' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">多人神諭試煉</a>
+  {% if is_group_admin %}
+    <a href="{% url 'chess:group-rename' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">修改名稱</a>
+  {% endif %}
   <section id="group-members" class="mt-8 scroll-mt-40" aria-labelledby="group-members-title">
     <h2 id="group-members-title" class="text-xl font-bold">群組成員</h2>
     {% for message in messages %}<p role="status" class="mt-2 theme-accent">{{ message }}</p>{% endfor %}

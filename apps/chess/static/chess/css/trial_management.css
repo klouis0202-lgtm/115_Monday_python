@@ -1,0 +1,25 @@
+.trial-management {
+    margin-block-start: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.trial-management > summary {
+    width: fit-content;
+    padding: 0.6rem 0.4rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.trial-management:not([open]) > a {
+    display: none;
+}
+
+.trial-management > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-inline-start: 1rem;
+    padding-inline: 0.75rem;
+    color: #ffb2c2;
+    text-decoration: underline;
+}

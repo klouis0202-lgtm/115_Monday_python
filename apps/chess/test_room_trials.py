@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .challenge_sessions import QUESTION_COUNT
-from .models import Challenge, Game, Room, STARTING_FEN
+from .models import Challenge, ChallengeQuestion, Game, Room, STARTING_FEN
 
 
 class RoomTrialTest(TestCase):
@@ -17,6 +17,45 @@ class RoomTrialTest(TestCase):
         self.first = Room.objects.create(name="First room", owner=self.owner)
         self.second = Room.objects.create(name="Second room", owner=self.owner)
         self.client.force_login(self.owner)
+
+    # spectra-scenario: blind-chess-challenges / A player opens a personal trial
+    def test_trial_return_links_follow_the_room_association(self):
+        room_list = reverse("chess:room-list")
+        room_detail = reverse("chess:room-detail", args=[self.first.pk])
+        room_trials = reverse("chess:room-trials", args=[self.first.pk])
+        self.assertContains(self.client.get(reverse("chess:challenge-home")), f'href="{room_list}"')
+        self.assertContains(self.client.get(room_trials), f'href="{room_list}"')
+        create = self.client.get(reverse("chess:room-trial-create", args=[self.first.pk]))
+        self.assertContains(create, f'href="{room_list}"')
+        self.assertContains(create, f'href="{room_detail}"')
+        self.assertContains(create, f'href="{room_trials}"')
+        for room in (None, self.first):
+            with self.subTest(room=room):
+                trial = Challenge.objects.create(host=self.owner, room=room, scoring_version="1")
+                page = self.client.get(reverse("chess:challenge-play", args=[trial.public_id]))
+                self.assertContains(page, f'href="{room_list}"')
+                if room:
+                    self.assertContains(page, f'href="{room_detail}"')
+                    self.assertContains(page, f'href="{room_trials}"')
+                else:
+                    self.assertNotContains(page, f'href="{room_detail}"')
+
+    # spectra-scenario: blind-chess-challenges / A player returns after submitting an answer
+    def test_returning_to_a_room_preserves_the_submitted_answer(self):
+        trial = Challenge.objects.create(host=self.owner, room=self.first, scoring_version="1")
+        ChallengeQuestion.objects.create(
+            challenge=trial, number=1, position_key="room-return", history_fen=STARTING_FEN,
+            history_moves=[], solution=[],
+        )
+        play = reverse("chess:challenge-play", args=[trial.public_id])
+        answer = reverse("chess:challenge-answer", args=[trial.public_id, 1])
+        self.assertEqual(self.client.post(answer, {"move": "e2e4"}).status_code, 200)
+        room_detail = reverse("chess:room-detail", args=[self.first.pk])
+        self.assertContains(self.client.get(play), f'href="{room_detail}"')
+        self.assertEqual(self.client.get(room_detail).status_code, 200)
+        resumed = self.client.get(play)
+        self.assertEqual(resumed.context["answer_count"], 1)
+        self.assertEqual(resumed.context["question"]["move"], "e2e4")
 
     # spectra-scenario: blind-chess-challenges / Switch between games and trials within a room
     def test_room_tabs_keep_the_existing_game_form_separate(self):

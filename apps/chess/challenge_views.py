@@ -114,13 +114,14 @@ def room_trial_create(request, room_id):
         room = rooms.first()
         if room is None:
             return HttpResponseNotFound()
+        context = {"room": room, "trial_room_id": room.pk}
         if request.method != "POST":
-            return render(request, "chess/room_trial_create.html", {"room": room})
+            return render(request, "chess/room_trial_create.html", context)
         trial = solo_trial_for(request.user, room=room)
     if trial is not None:
         return redirect("chess:challenge-play", challenge_id=trial.public_id)
     wake_challenge_worker()
-    return render(request, "chess/room_trial_create.html", {"room": room, "preparing": True}, status=503)
+    return render(request, "chess/room_trial_create.html", context | {"preparing": True}, status=503)
 
 
 class TrialInviteesField(forms.ModelMultipleChoiceField):
@@ -193,6 +194,7 @@ def challenge_group(request, group_id):
         ).order_by("-created_at")
         return render(request, "chess/challenge_group.html", {
             "group": group, "form": form, "preparing": preparing,
+            "trial_group_id": group.pk,
             "date_filter": date_filter,
             "challenges": filter_trial_date(challenges, date_filter)[:50],
         }, status=status)
@@ -284,13 +286,17 @@ def render_challenge(request, challenge, *, private_history=False):
     if host_observing:
         active = None
     question_points = POINTS_PER_VERSION.get(challenge.scoring_version, POINTS_PER_VERSION["1"])
+    trial_group_id = challenge.group_id
+    if private_history and group_for_player(request.user, trial_group_id) is None:
+        trial_group_id = None
     context = {
         "challenge_id": challenge.public_id, "answer_count": len(answers), "challenge_label": challenge.name,
         "reveal_at": challenge.reveal_at, "closed": closed,
         "question_links": [] if host_observing else [
             {"number": question.number, "answered": question.pk in answers} for question in questions
         ],
-        "trial_room_id": challenge.room_id if challenge.host_id == request.user.pk else None,
+        "trial_room_id": challenge.room_id if challenge.room_id and challenge.room.owner_id == request.user.pk else None,
+        "trial_group_id": trial_group_id,
         "question_points": question_points, "total_points": QUESTION_COUNT * question_points,
         "invited_trial": invited_trial, "host_observing": host_observing,
     }

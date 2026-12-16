@@ -39,6 +39,12 @@ class RoomForm(forms.ModelForm):
         widgets = {"name": forms.TextInput(attrs={"placeholder": "例如：義大利開局練習"})}
 
 
+class RoomRenameForm(forms.ModelForm):
+    class Meta:
+        model = Room
+        fields = ("name",)
+
+
 class GameForm(forms.ModelForm):
     mode = forms.ChoiceField(
         label="對局模式", choices=Game.Mode.choices, widget=forms.RadioSelect,

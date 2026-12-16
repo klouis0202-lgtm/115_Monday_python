@@ -11,6 +11,8 @@
   const log = field('log');
   const loadStatus = field('load-status');
   const sendStatus = field('send-status');
+  const expand = field('expand');
+  const dialog = document.querySelector('[data-chat-dialog]');
   const endpoint = new URL(chat.dataset.url, location.href);
   const dateFormat = new Intl.DateTimeFormat('zh-TW', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Taipei',
@@ -38,12 +40,24 @@
     const entry = document.createElement('li');
     const header = document.createElement('div');
     header.className = 'group-chat-meta';
+    const avatar = document.createElement('span');
+    avatar.className = 'group-chat-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = '♟';
+    if (message.avatar_url === `${endpoint.pathname}${message.id}/avatar/`) {
+      const photo = document.createElement('img');
+      photo.alt = '';
+      photo.loading = 'lazy';
+      photo.addEventListener('error', () => photo.remove());
+      photo.src = message.avatar_url;
+      avatar.append(photo);
+    }
     const author = document.createElement('strong');
     author.textContent = message.author;
     const time = document.createElement('time');
     time.dateTime = message.created_at;
     time.textContent = dateFormat.format(new Date(message.created_at));
-    header.append(author, time);
+    header.append(avatar, author, time);
     entry.append(header);
     if (message.text) {
       const body = document.createElement('p');
@@ -148,6 +162,42 @@
   older.addEventListener('click', () => load(true));
   form.addEventListener('submit', submit);
   document.addEventListener('visibilitychange', () => load());
+
+  if (dialog?.showModal) {
+    const home = chat.parentElement;
+    const close = dialog.querySelector('[data-chat-close]');
+    let inlineScrollTop;
+    let expandedScrollTop;
+    let returnScrollTop;
+    expand.hidden = false;
+    expand.addEventListener('click', () => {
+      if (dialog.open) return;
+      inlineScrollTop = log.scrollTop;
+      dialog.append(chat);
+      expand.hidden = true;
+      dialog.showModal();
+      log.scrollTop = inlineScrollTop;
+      expandedScrollTop = log.scrollTop;
+      close.focus({preventScroll: true});
+    });
+    function closeChat() {
+      const currentScrollTop = log.scrollTop;
+      returnScrollTop = currentScrollTop === expandedScrollTop ? inlineScrollTop : currentScrollTop;
+      dialog.close();
+    }
+    close.addEventListener('click', closeChat);
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      closeChat();
+    });
+    dialog.addEventListener('close', () => {
+      home.insertBefore(chat, dialog);
+      expand.hidden = false;
+      log.scrollTop = returnScrollTop;
+      expand.focus({preventScroll: true});
+    });
+  }
+
   polling = setInterval(load, 4000);
   void load();
 })();

@@ -1,0 +1,15 @@
+{% extends "core/workspace_base.html" %}
+{% block title %}{{ title }}｜ChessOracle{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
+  <a href="{{ detail_url }}" class="text-sm font-semibold theme-accent">← 返回詳情</a>
+  <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
+    <h1 class="text-3xl font-bold">{{ title }}</h1>
+    <form method="post" class="mt-8 space-y-5">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="rounded-full theme-primary px-6 py-3 font-bold text-white">儲存名稱</button>
+    </form>
+  </section>
+</main>
+{% endblock %}

@@ -18,7 +18,7 @@ from redis.exceptions import RedisError
 
 from apps.accounts.display_names import public_display_name
 
-from .forms import GameForm, GroupJoinForm, RecordDateFilter, RoomForm, RoomGroupForm
+from .forms import GameForm, GroupJoinForm, RecordDateFilter, RoomForm, RoomGroupForm, RoomRenameForm
 from .group_membership import (
     JoinResult, allow_group_application, decide_group_application, groups_for_player, remove_group_member,
     submit_group_application,
@@ -168,6 +168,27 @@ class RoomDetailView(LoginRequiredMixin, View):
             "keyword": keyword,
             "date_filter": date_filter,
         })
+
+
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def rename_room(request, room_id):
+    rooms = Room.objects.visible().filter(owner=request.user)
+    posting = request.method == "POST"
+    with transaction.atomic():
+        room = get_object_or_404(rooms.select_for_update() if posting else rooms, pk=room_id)
+        form = RoomRenameForm(request.POST if posting else None, instance=room)
+        if posting and form.is_valid():
+            room.save(update_fields=["name"])
+            transaction.on_commit(lambda: invalidate_room_lists(room.owner_id))
+            messages.success(request, "房間名稱已更新。")
+            return redirect("chess:room-detail", room_id=room.pk)
+
+    return render(request, "chess/rename_form.html", {
+        "form": form,
+        "title": "修改房間名稱",
+        "detail_url": reverse("chess:room-detail", args=[room.pk]),
+    }, status=400 if posting else 200)
 
 
 class GameCreateView(LoginRequiredMixin, View):
@@ -333,6 +354,36 @@ class RoomGroupDetailView(LoginRequiredMixin, View):
             "applications": pending,
             **current_week_context(group),
         })
+
+
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def rename_group(request, group_id):
+    groups = RoomGroup.objects.filter(owner=request.user)
+    posting = request.method == "POST"
+    with transaction.atomic():
+        group = get_object_or_404(groups.select_for_update() if posting else groups, pk=group_id)
+        form = RoomGroupForm(request.POST if posting else None, instance=group)
+        if posting and form.is_valid():
+            try:
+                with transaction.atomic():
+                    group.save(update_fields=["name"])
+            except IntegrityError:
+                if not groups.exclude(pk=group.pk).filter(name=group.name).exists():
+                    raise
+                form.add_error("name", "你已建立同名群組，請使用其他名稱。")
+            else:
+                owner_ids = Room.objects.visible().filter(group=group).values_list("owner_id", flat=True)
+                for owner_id in set(owner_ids):
+                    transaction.on_commit(lambda owner_id=owner_id: invalidate_room_lists(owner_id))
+                messages.success(request, "群組名稱已更新。")
+                return redirect("chess:group-detail", group_id=group.pk)
+
+    return render(request, "chess/rename_form.html", {
+        "form": form,
+        "title": "修改群組名稱",
+        "detail_url": reverse("chess:group-detail", args=[group.pk]),
+    }, status=400 if posting else 200)
 
 
 @login_required

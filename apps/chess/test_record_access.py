@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime
 from unittest.mock import patch
 
@@ -132,6 +133,37 @@ class RecordListTests(TestCase):
         self.group = RoomGroup.objects.create(name="Group", owner=self.owner)
         self.room = Room.objects.create(name="Main room", owner=self.owner, group=self.group)
         self.client.force_login(self.owner)
+
+    def test_trial_lists_keep_delete_in_closed_management_disclosure(self):
+        personal = Challenge.objects.create(host=self.owner, scoring_version="1")
+        in_room = Challenge.objects.create(host=self.owner, room=self.room, scoring_version="1")
+        multiplayer = Challenge.objects.create(
+            host=self.owner, group=self.group, name="Group trial", reveal_at=timezone.now(), scoring_version="1",
+        )
+        group_url = reverse("chess:challenge-group", args=[self.group.pk])
+        for page, trial in (
+            (reverse("chess:challenge-home"), personal),
+            (reverse("chess:room-trials", args=[self.room.pk]), in_room),
+            (group_url, multiplayer),
+        ):
+            with self.subTest(page=page):
+                response = self.client.get(page)
+                play = reverse("chess:challenge-play", args=[trial.public_id])
+                delete = reverse("chess:challenge-delete", args=[trial.public_id])
+                self.assertContains(response, f'href="{play}"')
+                self.assertContains(response, f'href="{delete}"', count=1)
+                self.assertRegex(
+                    response.content.decode(),
+                    rf'<details class="trial-management">\s*<summary>[^<]+</summary>\s*'
+                    rf'<a href="{re.escape(delete)}">[^<]+</a>\s*</details>',
+                )
+
+        participant = get_user_model().objects.create_user(username="listing-participant")
+        GroupApplication.objects.create(group=self.group, applicant=participant, status=GroupApplication.Status.APPROVED)
+        self.client.force_login(participant)
+        group_page = self.client.get(group_url)
+        self.assertContains(group_page, reverse("chess:challenge-play", args=[multiplayer.public_id]))
+        self.assertNotContains(group_page, reverse("chess:challenge-delete", args=[multiplayer.public_id]))
 
     # spectra-scenario: game-visibility / Search the same date across game modes
     # spectra-scenario: group-shared-games / Find shared games by game date
