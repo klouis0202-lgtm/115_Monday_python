@@ -3,8 +3,10 @@
   if (!board) return;
   const flip = document.getElementById('flip-board');
   const selection = document.getElementById('selection');
+  const warning = document.getElementById('move-warning');
   const computerTurn = board.dataset.computerTurn === 'true';
   const gameOngoing = board.dataset.gameStatus === 'ongoing';
+  const engineEnabled = Boolean(board.dataset.engineStart);
   flip.hidden = false;
   let selected = null;
   let busy = false;
@@ -41,15 +43,34 @@
   }
 
   async function send(url, payload) {
-    const response = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(payload)});
-    if (!response.ok) throw new Error('無法完成操作，請確認走法或重新整理棋盤。');
-    refreshGame(await response.json());
+    busy = true;
+    warning.textContent = '';
+    const messages = {
+      invalid_move: '這步不符合西洋棋規則，請重新選擇走法。',
+      stale_position: '局面已變更，請重新載入棋盤。',
+      wrong_turn: '輪到電腦走棋，請稍候。',
+      game_finished: '對局已結束，請重新載入棋盤。',
+      draw_unavailable: '目前的局面不符合宣告和棋的條件。',
+    };
+    try {
+      const response = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf}, body: JSON.stringify(payload)});
+      const result = await response.json().catch(() => null);
+      if (response.ok && result) {
+        refreshGame(result);
+        return;
+      }
+      warning.textContent = messages[result?.error] || '暫時無法完成操作，請重試。';
+    } catch {
+      warning.textContent = '暫時無法完成操作，請重試。';
+    }
+    busy = false;
   }
   board.addEventListener('click', async event => {
     const cell = event.target.closest('.square');
     if (!cell || !board.contains(cell) || busy) return;
     if (computerTurn || !gameOngoing) {
       selection.textContent = cell.getAttribute('aria-label');
+      if (computerTurn && gameOngoing) warning.textContent = '輪到電腦走棋，請稍候。';
       return;
     }
     if (!selected) {
@@ -66,18 +87,19 @@
     if (from === to) return;
     let promotion = '';
     if ((piece === '♟' || piece === '♙') && (to.endsWith('8') || to.endsWith('1'))) {
-      promotion = (prompt('升變為 q（后）、r（車）、b（象）或 n（馬）', 'q') || '').toLowerCase();
-      if (!['q', 'r', 'b', 'n'].includes(promotion)) return;
+      const choice = prompt('升變為 q（后）、r（車）、b（象）或 n（馬）', 'q');
+      if (choice === null) return;
+      promotion = choice.trim().toLowerCase();
+      if (!['q', 'r', 'b', 'n'].includes(promotion)) {
+        warning.textContent = '請選擇后、車、象或馬來升變。';
+        return;
+      }
     }
-    busy = true;
-    try { await send(board.dataset.moveUrl, {move: from + to + promotion, fen: board.dataset.fen}); }
-    catch (error) { selection.textContent = error.message; busy = false; }
+    await send(board.dataset.moveUrl, {move: from + to + promotion, fen: board.dataset.fen});
   });
   document.getElementById('claim-draw').addEventListener('click', async event => {
     if (busy) return;
-    busy = true;
-    try { await send(event.currentTarget.dataset.url, {}); }
-    catch (error) { selection.textContent = error.message; busy = false; }
+    await send(event.currentTarget.dataset.url, {});
   });
   const engineStatus = document.getElementById('engine-status');
   const retry = document.getElementById('engine-retry');
@@ -100,6 +122,7 @@
   });
 
   function clearAnalysis() {
+    if (!engineEnabled) return;
     analysisRequest++;
     analysisRetry.hidden = true;
     analysisResult.hidden = true;
@@ -215,7 +238,7 @@
   }
 
   async function startEngine() {
-    if (pageHidden || startingEngine || token || !gameOngoing) return;
+    if (!engineEnabled || pageHidden || startingEngine || token || !gameOngoing) return;
     startingEngine = true;
     clearAnalysis();
     retry.hidden = true;
@@ -267,7 +290,7 @@
     }).catch(() => {});
   }
 
-  retry.addEventListener('click', () => {
+  retry?.addEventListener('click', () => {
     if (reloadForComputer) location.reload();
     else if (computerTurn && token) playComputerMove();
     else startEngine();
@@ -277,11 +300,13 @@
     else if (token) analysePosition();
     else startEngine();
   });
-  window.addEventListener('pagehide', () => {
-    pageHidden = true;
-    clearAnalysis();
-    resetEngineConnection();
-  });
+  if (engineEnabled) {
+    window.addEventListener('pagehide', () => {
+      pageHidden = true;
+      clearAnalysis();
+      resetEngineConnection();
+    });
+  }
   window.addEventListener('pageshow', event => {
     if (event.persisted) location.reload();
   });
@@ -308,9 +333,11 @@
     document.getElementById('top-player').textContent = bottomBlack ? '白方' : '黑方';
     document.getElementById('bottom-token').classList.toggle('black', bottomBlack);
     document.getElementById('top-token').classList.toggle('black', !bottomBlack);
-    const ownBottom = orientation === board.dataset.playerColor;
-    document.getElementById('bottom-role').textContent = ownBottom ? '我方' : '對手';
-    document.getElementById('top-role').textContent = ownBottom ? '對手' : '我方';
+    if (board.dataset.gameMode !== 'manual') {
+      const ownBottom = orientation === board.dataset.playerColor;
+      document.getElementById('bottom-role').textContent = ownBottom ? '我方' : '對手';
+      document.getElementById('top-role').textContent = ownBottom ? '對手' : '我方';
+    }
     selection.textContent = '已翻轉棋盤，' + (bottomBlack ? '黑方' : '白方') + '在下方。';
   });
 })();

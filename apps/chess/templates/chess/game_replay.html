@@ -1,0 +1,34 @@
+{% load chess_assets static %}
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ game.name }}｜複盤棋譜｜ChessOracle</title>
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
+{% include 'partials/palette.html' %}
+{% block replay_head %}{% endblock %}
+</head>
+<body>
+<header class="header signed-in-header">
+  <div class="wrap">
+    {% include "core/partials/brand.html" with variant="game" %}
+    {% block replay_back %}<a class="back" href="{% url 'chess:game-detail' game.pk %}">← 返回對局</a>{% endblock %}
+    {% include "core/partials/account_actions.html" %}
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>{% block replay_heading %}<p class="kicker">複盤棋譜</p><h1>{{ game.name }}</h1>{% endblock %}</div>
+    <span class="badge">{{ game.get_result_display }}</span>
+  </div>
+  <div class="layout">
+    {% include 'chess/partials/replay_board.html' %}
+    {% block replay_analysis %}
+      {% if replay_summary %}{% include 'chess/partials/replay_summary.html' %}{% endif %}
+    {% endblock %}
+  </div>
+</main>
+{% block replay_scripts %}{% endblock %}
+</body>
+</html>

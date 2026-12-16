@@ -9,7 +9,8 @@ from redis.exceptions import TimeoutError as RedisTimeout
 from .engine import EngineError, EngineManager
 from .models import Game, GameReview
 from .review import (
-    is_review_eligible, player_evaluation, replay_positions, review_board, review_fingerprint, review_perspective,
+    is_review_eligible, player_evaluation, replay_positions, review_board, review_fingerprint,
+    review_perspective, reviews_both_sides,
 )
 from .review_moments import assess_key_moves, build_key_moves
 from .review_store import claim_review, fail_queue, finish_review, queue_review, recoverable_reviews, save_review_progress
@@ -69,7 +70,7 @@ def analyse_game_review(review_id, attempt):
         game = record.game
         if not is_review_eligible(game) or review_fingerprint(game) != record.fingerprint:
             return
-        both_sides = game.mode == Game.Mode.BOTH
+        both_sides = reviews_both_sides(game)
         perspective = review_perspective(game)
         try:
             board = review_board(game)

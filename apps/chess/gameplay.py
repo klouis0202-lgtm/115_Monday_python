@@ -141,7 +141,9 @@ def game_claim_draw(request, game_id):
 @login_required
 @require_POST
 def engine_start(request, game_id):
-    get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    if not game.uses_stockfish:
+        return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
         token = manager.start(settings.STOCKFISH_PATH)
     except EngineError:
@@ -155,7 +157,9 @@ def engine_start(request, game_id):
 @login_required
 @require_POST
 def engine_lease(request, game_id):
-    get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    if not game.uses_stockfish:
+        return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
         data = json.loads(request.body)
         token = data['token']
@@ -227,7 +231,7 @@ def computer_move(request, game_id):
 def engine_analysis(request, game_id):
     owned = Game.objects.filter(pk=game_id, room__owner=request.user)
     game = get_object_or_404(owned)
-    if game.mode not in (Game.Mode.BOTH, Game.Mode.COMPUTER):
+    if not game.uses_stockfish:
         return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
         data = json.loads(request.body)

@@ -3,7 +3,7 @@
   <p id="review-page-status" role="status"></p>
   <noscript><p>啟用 JavaScript 可查看賽後回顧。</p></noscript>
 </div>
-<dialog class="panel review" id="game-review" {% if shared_review_url %}data-url="{{ shared_review_url }}" data-readonly="true"{% else %}data-url="{% url 'chess:game-review' game.id %}"{% endif %} data-perspective="{% if game.mode == 'computer' %}player{% else %}white{% endif %}" aria-labelledby="review-heading">
+<dialog class="panel review" id="game-review" {% if shared_review_url %}data-url="{{ shared_review_url }}" data-readonly="true"{% else %}data-url="{% url 'chess:game-review' game.id %}" data-replay-url="{% url 'chess:game-replay' game.id %}"{% endif %} data-perspective="{% if game.mode == 'computer' %}player{% else %}white{% endif %}" aria-labelledby="review-heading">
   {% if not shared_review_url %}{% csrf_token %}{% endif %}
   <div class="review-header">
     <h2 id="review-heading">賽後回顧</h2>

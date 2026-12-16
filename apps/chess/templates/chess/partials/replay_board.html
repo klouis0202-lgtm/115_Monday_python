@@ -1,0 +1,28 @@
+{% load chess_assets %}
+<section class="board-card" aria-label="棋譜重播">
+  {% if replay %}
+    <div class="board" id="replay-board" role="group" aria-label="重播棋盤">
+    {% for square in squares %}
+      <div class="square{% if square.dark %} dark{% endif %}" data-coordinate="{{ square.coordinate }}" role="img" aria-label="{{ square.label }}">
+        <span class="rank" aria-hidden="true">{{ square.rank }}</span>
+        <span class="piece {{ square.color }}" aria-hidden="true">{{ square.symbol }}</span>
+        <span class="file" aria-hidden="true">{{ square.file }}</span>
+      </div>
+    {% endfor %}
+    </div>
+    <p id="replay-position" role="status">{% if replay_notation %}{{ replay_notation }}{% else %}起始局面{% endif %}</p>
+    <div id="replay-controls" hidden>
+      <div class="toolbar replay-toolbar">
+        <button type="button" class="outline" data-replay-step="first">起始</button>
+        <button type="button" class="outline" data-replay-step="previous">上一步</button>
+        <button type="button" class="outline" data-replay-step="next">下一步</button>
+        <button type="button" class="outline" data-replay-step="last">末局</button>
+      </div>
+    </div>
+    <noscript><p class="no-js">啟用 JavaScript 可逐步重播。</p></noscript>
+    {{ replay|json_script:"replay-data" }}
+    <script src="{% versioned_chess_asset 'chess/js/group_game_replay.js' 'db2248d86978' %}" defer></script>
+  {% else %}
+    <p class="error" role="alert" id="replay-unavailable">這局的棋譜無法驗證，無法重播。</p>
+  {% endif %}
+</section>

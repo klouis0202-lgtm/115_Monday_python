@@ -163,6 +163,35 @@ class ReviewWorkerTest(TestCase):
         entry, = record.key_moves
         self.assertEqual((entry['index'], entry['side'], entry['san'], entry['kind']), (1, 'white', 'Qf5', 'draw'))
 
+    # spectra-scenario: post-game-computer-review / A finished manual game receives Stockfish analysis
+    def test_manual_review_scores_white_and_assesses_both_sides(self):
+        game = self.make_game(('e2e4', 'e7e5'), mode=Game.Mode.MANUAL, player_color='black')
+        record, attempt = queue_review(game, review_fingerprint(game))
+        timeline = {0: 0, 1: -240, 2: 240}
+
+        def search(_token, position, _seconds, *, root_moves=None):
+            index = len(position.move_stack)
+            if root_moves is None:
+                return {'score': PovScore(Cp(timeline[index]), chess.WHITE)}
+            actual_move = chess.Move.from_uci(game.moves[index])
+            score = timeline[index + 1] if root_moves == [actual_move] else 0
+            return {'score': PovScore(Cp(score), chess.WHITE), 'pv': [root_moves[0]]}
+
+        with patch('apps.chess.tasks.review_engine') as engine:
+            engine.renew.return_value = True
+            engine.analyse.side_effect = search
+            analyse_game_review.run(record.pk, str(attempt))
+            engine.start.assert_called_once()
+            engine.stop.assert_called_once()
+        record.refresh_from_db()
+        self.assertEqual(record.status, GameReview.Status.COMPLETE)
+        self.assertTrue(record.key_moves_complete)
+        self.assertEqual(record.points, {str(index): {'kind': 'cp', 'cp': cp} for index, cp in timeline.items()})
+        self.assertEqual(
+            [(move['index'], move['side'], move['kind']) for move in record.key_moves],
+            [(1, 'white', 'blunder'), (2, 'black', 'blunder')],
+        )
+
     def test_control_both_sides_retry_keeps_finished_move_comparisons(self):
         game = self.make_game(('e2e4', 'e7e5'), mode=Game.Mode.BOTH)
         even = {'kind': 'cp', 'cp': 0}

@@ -47,7 +47,8 @@ class GameReviewViewTest(TestCase):
         self.assertEqual(self.client.post(self.url).status_code, 404)
         self.client.force_login(self.owner)
         for mode, status in [(Game.Mode.BOTH, Game.Status.ONGOING), (Game.Mode.COMPUTER, Game.Status.ONGOING),
-                             (Game.Mode.BOTH, Game.Status.LEGACY), ('unknown', Game.Status.FINISHED)]:
+                             (Game.Mode.BOTH, Game.Status.LEGACY), (Game.Mode.MANUAL, Game.Status.ONGOING),
+                             (Game.Mode.MANUAL, Game.Status.LEGACY), ('unknown', Game.Status.FINISHED)]:
             with self.subTest(mode=mode, status=status):
                 Game.objects.filter(pk=self.game.pk).update(mode=mode, status=status)
                 self.assertEqual(self.client.get(self.url).status_code, 404)
@@ -122,6 +123,28 @@ class GameReviewViewTest(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
         self.assertEqual(self.client.post(self.url).status_code, 404)
         self.assertFalse(GameReview.objects.exists())
+
+    # spectra-scenario: post-game-computer-review / A finished manual game receives Stockfish analysis
+    @patch("apps.chess.tasks.analyse_game_review.apply_async")
+    def test_manual_review_queues_on_demand_and_retries_missing_key_moves(self, apply_async):
+        self.game.mode = Game.Mode.MANUAL
+        self.game.save(update_fields=["mode"])
+        self.assertEqual(self.client.get(self.url).json()["state"], "idle")
+        self.assertFalse(GameReview.objects.exists())
+        for _ in range(2):
+            self.assertEqual(self.client.post(self.url).json()["state"], "queued")
+        record = GameReview.objects.get(game=self.game, fingerprint=review_fingerprint(self.game))
+        apply_async.assert_called_once_with(args=(record.pk, str(record.attempt)), retry=False)
+
+        points = {"0": {"kind": "cp", "cp": 30}}
+        GameReview.objects.filter(pk=record.pk).update(status=GameReview.Status.COMPLETE, points=points)
+        self.assertEqual(self.client.get(self.url).json()["state"], "retry")
+        self.assertEqual(self.client.post(self.url).json()["state"], "queued")
+        self.assertEqual(self.client.post(self.url).json()["state"], "queued")
+        record.refresh_from_db()
+        self.assertEqual(record.points, points)
+        apply_async.assert_called_with(args=(record.pk, str(record.attempt)), retry=False)
+        self.assertEqual(apply_async.call_count, 2)
 
     @patch("apps.chess.tasks.analyse_game_review.apply_async")
     def test_post_dispatches_once_and_get_returns_aligned_progress(self, apply_async):

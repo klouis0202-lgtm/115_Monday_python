@@ -6,7 +6,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from .group_share_views import get_active_group_share
 from .models import Game
-from .review import is_review_eligible, review_fingerprint
+from .review import is_review_eligible, review_fingerprint, reviews_both_sides
 from .review_store import get_review, queue_review, review_state
 from .tasks import dispatch_review
 
@@ -14,7 +14,7 @@ from .tasks import dispatch_review
 def review_response(game, review=None, empty_state="idle"):
     response = {"state": empty_state, "result": game.result, "points": [], "key_moves": []}
     if review is not None:
-        response["state"] = review_state(review, require_key_moves=game.mode == Game.Mode.BOTH)
+        response["state"] = review_state(review, require_key_moves=reviews_both_sides(game))
         response["key_moves"] = review.key_moves
         if isinstance(game.moves, list):
             response["points"] = [review.points.get(str(index)) for index in range(len(game.moves) + 1)]

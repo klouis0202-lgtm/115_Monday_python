@@ -10,10 +10,9 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.accounts.display_names import public_display_name
 
-from .board import NAMES, SYMBOLS, board_context
 from .group_membership import groups_for_player
 from .models import Game, GroupGameShare, RoomGroup
-from .review import replay_positions, review_board
+from .replay_views import replay_context
 
 
 def active_group_shares(user, group_id):
@@ -84,18 +83,9 @@ def withdraw_group_game(request, group_id, share_id):
 @require_safe
 def group_game_replay(request, group_id, share_id):
     share = get_active_group_share(request.user, group_id, share_id)
-    context = {"share": share, "game": share.game, "sharer_name": public_display_name(share.sharer)}
-    try:
-        board = review_board(share.game)
-    except (TypeError, ValueError):
-        return render(request, "chess/group_game_replay.html", context)
-
-    positions = []
-    move = ""
-    for index, position in replay_positions(board):
-        positions.append({"fen": position.fen(), "move": move})
-        if index < len(board.move_stack):
-            move = position.variation_san([board.move_stack[index]])
-    context["replay"] = {"positions": positions, "symbols": SYMBOLS, "names": NAMES}
-    context.update(board_context(positions[0]["fen"], Game.Color.WHITE))
+    context = {
+        "share": share, "game": share.game,
+        "sharer_name": public_display_name(share.sharer),
+        **replay_context(share.game),
+    }
     return render(request, "chess/group_game_replay.html", context)

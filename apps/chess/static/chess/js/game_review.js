@@ -13,6 +13,7 @@
   const empty = document.getElementById('review-empty');
   const moves = document.getElementById('review-key-moves');
   const readOnly = review.dataset.readonly === 'true';
+  const replayUrl = review.dataset.replayUrl;
   const sides = review.dataset.perspective === 'white'
     ? {player: '白方', opponent: '黑方'} : {player: readOnly ? '分享者' : '你方', opponent: '電腦'};
   const csrf = review.querySelector('[name=csrfmiddlewaretoken]')?.value;
@@ -121,8 +122,13 @@
     moves.replaceChildren(...keyMoves.map(move => {
       const entry = document.createElement('li');
       entry.id = `review-move-${move.index}`;
-      const title = document.createElement('strong');
+      const linksToReplay = replayUrl && Number.isInteger(move.index) && move.index > 0;
+      const title = document.createElement(linksToReplay ? 'a' : 'strong');
       title.textContent = `${moveNotation(move)} · ${move.side === 'white' ? '白方' : '黑方'} · ${moveLabels[move.kind]}`;
+      if (linksToReplay) {
+        title.className = 'review-replay-link';
+        title.setAttribute('href', `${replayUrl}?ply=${move.index}#replay-board`);
+      }
       const fact = document.createElement('p');
       fact.textContent = move.fact;
       entry.append(title, fact);

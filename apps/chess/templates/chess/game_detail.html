@@ -4,9 +4,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
-<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'db0ca029b02f' %}">
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
-{% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'd48dcef8dd99' %}">{% endif %}
+{% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'c332227b3685' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
 <body>
@@ -22,20 +22,23 @@
 {% for message in messages %}<p role="status" class="message">{{ message }}</p>{% endfor %}
 <div class="layout">
 <section class="board-card" aria-label="對局棋盤">
-<div class="player"><span id="top-token" class="token {% if game.player_color != 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="top-player">{% if game.player_color == 'black' %}白方{% else %}黑方{% endif %}</strong><small id="top-role">對手</small></div>
+<div class="player"><span id="top-token" class="token {% if game.player_color != 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="top-player">{% if game.player_color == 'black' %}白方{% else %}黑方{% endif %}</strong>{% if game.mode != 'manual' %}<small id="top-role">對手</small>{% endif %}</div>
 {% if board_error %}<p class="error" role="alert">{{ board_error }}</p>{% else %}
-<div class="board" id="chess-board" data-engine-start="{% url 'chess:game-engine-start' game.id %}" data-engine-lease="{% url 'chess:game-engine-lease' game.id %}" data-engine-analysis="{% url 'chess:game-engine-analysis' game.id %}" {% if game.mode == 'computer' %}data-computer-move="{% url 'chess:game-computer-move' game.id %}" data-computer-turn="{{ computer_turn|yesno:'true,false' }}"{% endif %} data-game-status="{{ game.status }}" data-move-url="{% url 'chess:game-move' game.id %}" data-fen="{{ game.current_fen }}" data-orientation="{{ game.player_color }}" data-player-color="{{ game.player_color }}" role="group" aria-label="目前西洋棋局面；點選格子可查看座標">
+<div class="board" id="chess-board" {% if game.uses_stockfish %}data-engine-start="{% url 'chess:game-engine-start' game.id %}" data-engine-lease="{% url 'chess:game-engine-lease' game.id %}" data-engine-analysis="{% url 'chess:game-engine-analysis' game.id %}"{% endif %} {% if game.mode == 'computer' %}data-computer-move="{% url 'chess:game-computer-move' game.id %}" data-computer-turn="{{ computer_turn|yesno:'true,false' }}"{% endif %} data-game-mode="{{ game.mode }}" data-game-status="{{ game.status }}" data-move-url="{% url 'chess:game-move' game.id %}" data-fen="{{ game.current_fen }}" data-orientation="{{ game.player_color }}" data-player-color="{{ game.player_color }}" role="group" aria-label="目前西洋棋局面；點選格子可查看座標">
 {% for square in squares %}<button type="button" class="square{% if square.dark %} dark{% endif %}" data-coordinate="{{ square.coordinate }}" aria-label="{{ square.label }}" aria-pressed="false"><span class="rank" aria-hidden="true">{{ square.rank }}</span><span class="piece {{ square.color }}" aria-hidden="true">{{ square.symbol }}</span><span class="file" aria-hidden="true">{{ square.file }}</span></button>{% endfor %}
 </div>{% endif %}
-{% if not board_error %}<p class="move-notice" id="move-notice" role="status"></p>{% endif %}
-<div class="player"><span id="bottom-token" class="token {% if game.player_color == 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="bottom-player">{{ game.get_player_color_display }}</strong><small id="bottom-role">我方</small></div>
+{% if not board_error %}
+<p class="move-notice" id="move-notice" role="status"></p>
+<p class="move-warning" id="move-warning" role="alert"></p>
+{% endif %}
+<div class="player"><span id="bottom-token" class="token {% if game.player_color == 'black' %}black{% endif %}" aria-hidden="true"></span><strong id="bottom-player">{{ game.get_player_color_display }}</strong>{% if game.mode != 'manual' %}<small id="bottom-role">我方</small>{% endif %}</div>
 {% if not board_error %}<div class="toolbar">{% csrf_token %}<button type="button" id="claim-draw"{% if computer_turn or game.status == 'finished' %} disabled{% endif %} data-url="{% url 'chess:game-claim-draw' game.id %}">宣告和棋</button><p id="selection" class="selection" role="status" aria-live="polite">點選格子可查看棋子與座標。</p><button class="outline" id="flip-board" type="button" hidden>↻ 翻轉棋盤</button></div>{% endif %}
 <noscript><p class="no-js">棋盤已顯示。啟用 JavaScript 後可翻轉棋盤及查看格子資訊。</p></noscript>
 </section>
 <aside class="aside">
 <section class="panel"><h2>對局資訊</h2>
 <p class="turn">{% if game.status == 'finished' %}對局已結束{% else %}目前輪到：{{ side_to_move }}{% if side_in_check %} · <strong>{{ side_to_move }}被將軍</strong>{% endif %}{% endif %}</p>
-<dl class="facts"><div><dt>我方顏色</dt><dd>{{ game.get_player_color_display }}</dd></div><div><dt>對局結果</dt><dd>{{ game.get_result_display }}</dd></div><div><dt>房間代碼</dt><dd>{{ room.code }}</dd></div></dl><p class="explanation">棋盤依照儲存的局面顯示；預設將你的執棋方放在下方。翻轉棋盤只改變觀看方向。</p></section>
+<dl class="facts"><div><dt>{% if game.mode == 'manual' %}初始棋盤視角{% else %}我方顏色{% endif %}</dt><dd>{{ game.get_player_color_display }}</dd></div><div><dt>對局結果</dt><dd>{{ game.get_result_display }}</dd></div><div><dt>房間代碼</dt><dd>{{ room.code }}</dd></div></dl><p class="explanation">翻轉棋盤只改變觀看方向。</p></section>
 {% if game.mode == 'computer' %}
 <section class="panel"><h2>Stockfish 對手</h2>
 <dl class="facts"><div><dt>棋力</dt><dd>{{ game.get_computer_strength_display }}</dd></div></dl></section>
@@ -54,6 +57,7 @@
 </form>
 </section>
 {% endif %}
+{% if game.uses_stockfish %}
 <section class="panel">
 <h2>棋局分析</h2>
 <p id="engine-status" role="status"{% if board_error or game.status != 'ongoing' %} hidden{% endif %}>Stockfish 啟動中…</p>
@@ -65,12 +69,16 @@
 <div><dt>局面評分（白方視角）</dt><dd id="analysis-score"></dd></div>
 </dl>
 </section>
+{% endif %}
 </aside></div>
+{% if game.status == 'finished' %}
+<a class="outline replay-link" href="{% url 'chess:game-replay' game.pk %}">複盤棋譜</a>
+{% endif %}
 {% if show_game_review %}{% include 'chess/partials/game_review.html' %}{% endif %}
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
-<script src="{% versioned_chess_asset 'chess/js/game_detail.js' '17a6bff90da6' %}"></script>
-{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' '290ac84b0219' %}" defer></script>{% endif %}
+<script src="{% versioned_chess_asset 'chess/js/game_detail.js' 'd657d3bed9a0' %}"></script>
+{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'cdc099e0916e' %}" defer></script>{% endif %}
 </body>
 </html>

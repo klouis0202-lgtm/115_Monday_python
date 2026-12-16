@@ -27,6 +27,7 @@ class EngineManagerTest(SimpleTestCase):
         self.assertFalse(manager.renew(token))
         manager.close_all()
 
+    # spectra-scenario: two-sided-chess-play / Page disappears
     def test_expired_lease_closes_engine(self):
         from unittest.mock import MagicMock
         engine = MagicMock()

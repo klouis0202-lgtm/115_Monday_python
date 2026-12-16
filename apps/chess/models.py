@@ -117,6 +117,7 @@ class Game(models.Model):
     class Mode(models.TextChoices):
         BOTH = "both", "控制雙方"
         COMPUTER = "computer", "與電腦對弈"
+        MANUAL = "manual", "純手動對弈（僅賽後分析）"
 
     class Strength(models.TextChoices):
         BEGINNER = "beginner", "初級"
@@ -137,7 +138,7 @@ class Game(models.Model):
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="games", verbose_name="所屬房間")
     date = models.DateField(default=timezone.localdate, verbose_name="對局日期")
     player_color = models.CharField(max_length=5, choices=Color.choices, default=Color.WHITE, blank=True, verbose_name="我方顏色")
-    mode = models.CharField(max_length=20, default="both", verbose_name="對局模式")
+    mode = models.CharField(max_length=20, choices=Mode.choices, default=Mode.BOTH, verbose_name="對局模式")
     computer_strength = models.CharField(max_length=12, choices=Strength.choices, null=True, blank=True, verbose_name="Stockfish 棋力")
     moves = models.JSONField(default=list, blank=True)
     history_fen = models.CharField(max_length=100, default=STARTING_FEN)
@@ -154,6 +155,10 @@ class Game(models.Model):
 
     def __str__(self):
         return f"{self.name}｜{self.code}"
+
+    @property
+    def uses_stockfish(self):
+        return self.mode in (self.Mode.BOTH, self.Mode.COMPUTER)
 
 
 class GroupGameShare(models.Model):

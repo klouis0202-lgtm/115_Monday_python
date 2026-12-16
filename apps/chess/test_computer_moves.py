@@ -62,6 +62,7 @@ class ComputerMoveTest(TestCase):
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, ['e2e4', 'c7c5'])
 
+    # spectra-scenario: post-game-computer-review / A completed game opens its review automatically / Endings that open the dialog
     @patch('apps.chess.tasks.analyse_game_review.apply_async')
     def test_computer_checkmate_ends_game(self, dispatch):
         board = chess.Board()

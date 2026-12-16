@@ -45,13 +45,26 @@ class ReviewPageTest(TestCase):
         self.assertContains(response, 'id="review-key-moves"')
 
     def test_ongoing_games_do_not_offer_review(self):
-        for mode in ['computer', 'both']:
+        for mode in Game.Mode:
             with self.subTest(mode=mode):
                 self.assertNotContains(self.open_page(mode=mode, status='ongoing'), 'id="game-review"')
 
+    # spectra-scenario: post-game-computer-review / All modes link key moves to replay positions
+    def test_all_finished_modes_provide_the_owner_replay_route_to_stockfish_analysis(self):
+        for mode in Game.Mode:
+            with self.subTest(mode=mode):
+                response = self.open_page(mode=mode, status="finished", result="0-1", player_color="black")
+                game = self.room.games.latest("pk")
+                url = reverse("chess:game-replay", args=[game.pk])
+                self.assertContains(response, 'id="game-review"')
+                self.assertContains(response, f'data-replay-url="{url}"')
+                if mode == Game.Mode.MANUAL:
+                    self.assertNotContains(response, 'data-engine-start=')
+                    self.assertContains(response, 'data-perspective="white"')
+
     @override_settings(DEBUG=True)
     def test_finished_games_use_content_versioned_review_assets(self):
-        for mode in ['computer', 'both']:
+        for mode in Game.Mode:
             page = self.open_page(mode=mode, status='finished', result='0-1').content.decode()
             for attribute, asset in [('href', 'chess/css/game_review.css'), ('src', 'chess/js/game_review.js')]:
                 with self.subTest(mode=mode, asset=asset):

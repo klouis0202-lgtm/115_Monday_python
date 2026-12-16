@@ -8,7 +8,7 @@ Help players understand how a completed game against Stockfish developed and whi
 
 ### Requirement: Review is available after computer play
 
-When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides or computer game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. If that move shows a checkmate notification, the dialog SHALL open automatically after the notification closes. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. Only the owner of an eligible game SHALL be able to access the private review endpoint or request analysis generation. An administrator or approved member of a group SHALL be able to read existing matching review data for a game through an active share to that group. The shared review endpoint SHALL be read-only and SHALL NOT generate or retry analysis. When matching review data is unavailable, the shared page SHALL report its status and preserve access to valid recorded positions.
+When game review is enabled, the system SHALL offer a post-game review dialog to the owner of a finished control-both-sides, computer, or manual game. The dialog SHALL open automatically when a successful player move, computer move, or draw claim just ended the game. If that move shows a checkmate notification, the dialog SHALL open automatically after the notification closes. The first visit to that finished game in the current tab SHALL open the dialog even when the page did not receive the terminal action response. The system SHALL provide a way to dismiss and reopen the dialog. Reloading an already viewed finished game SHALL leave the dialog closed. The recorded board and result SHALL remain available while review is pending or unavailable. Finished manual games SHALL use the existing asynchronous Stockfish workflow with White-perspective scores and key-move criteria applied to both sides. Finishing by a move or a valid draw claim SHALL enqueue analysis once when enabled, and an owner opening an older finished manual game SHALL be able to start missing analysis. Only the owner of an eligible game SHALL be able to access the private review endpoint or request analysis generation. An administrator or approved member of a group SHALL be able to read existing matching review data for a game through an active share to that group. The shared review endpoint SHALL be read-only and SHALL NOT generate or retry analysis. When matching review data is unavailable, the shared page SHALL report its status and preserve access to valid recorded positions.
 
 #### Scenario: Finished game opens while evaluation is pending
 
@@ -17,7 +17,7 @@ When game review is enabled, the system SHALL offer a post-game review dialog to
 
 #### Scenario: A completed game opens its review automatically
 
-- **WHEN** a successful player move, computer move, or draw claim changes an active game in either mode to finished
+- **WHEN** a successful player move, computer move, or draw claim changes an active game in any supported mode to finished
 - **THEN** the game page automatically opens the review dialog and shows the review's current status or the available trend chart
 - **AND** when a checkmate notification is shown, it closes before the review dialog opens
 
@@ -64,29 +64,61 @@ When game review is enabled, the system SHALL offer a post-game review dialog to
 - **AND** the member cannot start or retry analysis
 
 
+#### Scenario: A finished manual game receives Stockfish analysis
+
+- **WHEN** an owner finishes a manual game or opens one with missing analysis while review is enabled
+- **THEN** the existing background workflow produces and reuses saved White-perspective scores and key moves
+- **AND** pending or failed analysis does not block replay
+
+#### Scenario: All modes link key moves to replay positions
+
+- **WHEN** the owner selects a key move from the Stockfish analysis list in any supported mode
+- **THEN** the link opens the owner's replay at the position immediately after the selected move
+
+
 <!-- @trace
-source: group-shared-games
+source: chess-move-feedback-and-replay
 updated: 2026-12-16
 code:
-  - apps/chess/group_membership.py
+  - apps/chess/gameplay.py
   - apps/chess/group_share_views.py
-  - apps/chess/migrations/0022_groupgameshare.py
+  - apps/chess/manual_review.py
+  - apps/chess/migrations/0023_game_mode_choices.py
+  - apps/chess/migrations/0024_manual_post_game_label.py
   - apps/chess/models.py
+  - apps/chess/replay_views.py
+  - apps/chess/review.py
+  - apps/chess/review_store.py
   - apps/chess/review_views.py
+  - apps/chess/static/chess/css/game_detail.css
+  - apps/chess/static/chess/css/game_review.css
+  - apps/chess/static/chess/js/game_detail.js
   - apps/chess/static/chess/js/game_review.js
   - apps/chess/static/chess/js/group_game_replay.js
+  - apps/chess/tasks.py
   - apps/chess/templates/chess/game_detail.html
-  - apps/chess/templates/chess/group_detail.html
+  - apps/chess/templates/chess/game_replay.html
   - apps/chess/templates/chess/group_game_replay.html
-  - apps/chess/templates/chess/group_shared_games.html
   - apps/chess/templates/chess/partials/game_review.html
+  - apps/chess/templates/chess/partials/manual_analysis.html
+  - apps/chess/templates/chess/partials/replay_board.html
+  - apps/chess/templates/chess/partials/replay_summary.html
+  - apps/chess/templates/chess/room_detail.html
   - apps/chess/urls.py
-  - apps/chess/views.py
 tests:
+  - apps/chess/test_computer_moves.py
+  - apps/chess/test_engine.py
+  - apps/chess/test_game_detail.cjs
+  - apps/chess/test_game_mode.py
+  - apps/chess/test_game_replay.py
   - apps/chess/test_game_review.cjs
   - apps/chess/test_group_game_replay.cjs
-  - apps/chess/test_group_shared_games.py
+  - apps/chess/test_manual_engine.py
+  - apps/chess/test_manual_review.py
+  - apps/chess/test_moves.py
   - apps/chess/test_review_page.py
+  - apps/chess/test_review_views.py
+  - apps/chess/test_review_worker.py
 -->
 
 ---

@@ -5,7 +5,8 @@ from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
-from .models import Game, GameReview
+from .models import GameReview
+from .review import reviews_both_sides
 
 QUEUE_LEASE = timedelta(minutes=10)
 WORK_LEASE = timedelta(minutes=2)
@@ -24,7 +25,7 @@ def queue_review(game, fingerprint):
     eligible = Q(status=GameReview.Status.RETRY) | (
         Q(status__in=ACTIVE_STATUSES) & EXPIRED_LEASE
     )
-    if game.mode == Game.Mode.BOTH:
+    if reviews_both_sides(game):
         eligible |= Q(status=GameReview.Status.COMPLETE, key_moves_complete=False)
     acquired = GameReview.objects.filter(eligible, pk=review.pk).update(
         status=GameReview.Status.QUEUED, attempt=attempt, expires_at=Now() + QUEUE_LEASE,

@@ -1,0 +1,26 @@
+<aside class="panel" id="replay-summary" aria-labelledby="replay-summary-heading">
+  <h2 id="replay-summary-heading">棋譜摘要</h2>
+  <dl class="facts">
+    <div><dt>終局紀錄</dt><dd>{{ replay_summary.ending }}</dd></div>
+    <div><dt>白方落子</dt><dd>{{ replay_summary.moves.white }}</dd></div>
+    <div><dt>黑方落子</dt><dd>{{ replay_summary.moves.black }}</dd></div>
+    <div><dt>終局子力差（白方減黑方）</dt><dd>
+      {% if replay_summary.material_difference == 0 %}子力相等
+      {% else %}{{ replay_summary.material_difference|stringformat:"+d" }}{% endif %}
+    </dd></div>
+  </dl>
+  {% if replay_summary.events %}
+    <h3>棋步事件</h3>
+    <ol id="replay-events" class="replay-events">
+    {% for event in replay_summary.events %}
+      <li>
+        <button type="button" class="outline" data-replay-ply="{{ event.ply }}" aria-controls="replay-board" disabled>
+          {{ event.notation }} · {{ event.label }}
+        </button>
+      </li>
+    {% endfor %}
+    </ol>
+  {% else %}
+    <p class="explanation">棋譜未記錄吃子、將軍、易位或升變。</p>
+  {% endif %}
+</aside>

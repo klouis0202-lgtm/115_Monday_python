@@ -22,11 +22,11 @@ function element(tagName) {
   };
 }
 
-function openFinishedGame(gameId, storage, previousState = null, notice = null, transport = {}, readOnly = false) {
+function openFinishedGame(gameId, storage, previousState = null, notice = null, transport = {}, readOnly = false, replayUrl) {
   const elements = new Map();
   const review = {
     ...element('dialog'),
-    dataset: {url: `/chess/games/${gameId}/review/`, perspective: 'white', readonly: String(readOnly)},
+    dataset: {url: `/chess/games/${gameId}/review/`, perspective: 'white', readonly: String(readOnly), replayUrl},
     open: false,
     querySelector() { return {value: 'test-token'}; },
     showModal() { this.open = true; },
@@ -111,6 +111,7 @@ test('shared review only reads and stops polling if access is lost', async () =>
 });
 
 // spectra-scenario: post-game-computer-review / A completed game opens its review automatically
+// spectra-scenario: post-game-computer-review / A completed game opens its review automatically / Endings that open the dialog
 test('a terminal transition opens the dialog and consumes its history marker', () => {
   const storage = tabStorage();
   openFinishedGame(20, storage);
@@ -122,15 +123,20 @@ test('a terminal transition opens the dialog and consumes its history marker', (
 });
 
 // spectra-scenario: post-game-computer-review / A completed game opens its review automatically
+// spectra-scenario: post-game-computer-review / A completed game opens its review automatically / Endings that open the dialog
 test('automatic review waits until the checkmate notice closes', () => {
-  const notice = new EventTarget();
-  notice.dataset = {kind: 'checkmate'};
-  const {review, history} = openFinishedGame(20, tabStorage(), {openGameReview: true}, notice);
-  assert.equal(review.open, false);
-  delete notice.dataset.kind;
-  notice.dispatchEvent(new Event('move-notice-closed'));
-  assert.equal(review.open, true);
-  assert.equal(history.state.openGameReview, undefined);
+  for (const [color, result] of [['white', '1-0'], ['black', '0-1']]) {
+    const notice = new EventTarget();
+    notice.dataset = {kind: 'checkmate', color};
+    const storage = tabStorage();
+    const {review, history} = openFinishedGame(20, storage, {openGameReview: true, result}, notice);
+    assert.equal(review.open, false);
+    delete notice.dataset.kind;
+    notice.dispatchEvent(new Event('move-notice-closed'));
+    assert.equal(review.open, true);
+    assert.equal(history.state.openGameReview, undefined);
+    assert.equal(openFinishedGame(20, storage, history.state).review.open, false);
+  }
 });
 
 test('reloading does not reopen the dialog when session storage is unavailable', () => {
@@ -141,14 +147,14 @@ test('reloading does not reopen the dialog when session storage is unavailable',
   assert.equal(openFinishedGame(20, storage, history.state).review.open, false);
 });
 
-function reviewRequests() {
+function reviewRequests(replayUrl) {
   const pending = [];
   let poll;
   const {getElementById} = openFinishedGame(20, tabStorage(), null, null, {
     fetch: (_url, {method}) => new Promise(resolve => pending.push({method, resolve})),
     setTimeout(callback) { poll = callback; },
     clearTimeout() { poll = undefined; },
-  });
+  }, false, replayUrl);
   return {
     getElementById,
     poll() { poll(); },
@@ -206,6 +212,19 @@ test('a saved White-perspective chart stays visible while key moves for both sid
     Array.from(moves.children, move => `#${move.id}`));
   assert.match(markers[0].getAttribute('aria-label'), /-1\.80/);
   assert.match(markers[1].getAttribute('aria-label'), /\+2\.40/);
+});
+
+// spectra-scenario: post-game-computer-review / All modes link key moves to replay positions
+test('a key move opens the recorded replay position while its chart marker still points to the entry', async () => {
+  const review = reviewRequests('/chess/games/20/replay/');
+  const points = [0, 25].map(cp => ({kind: 'cp', cp}));
+  await review.respond('GET', 'complete', points,
+    [{index: 1, round: 1, side: 'white', san: 'e4', kind: 'blunder', fact: '範例'}]);
+  const [entry] = review.getElementById('review-key-moves').children;
+  assert.equal(entry.children[0].tagName, 'a');
+  assert.equal(entry.children[0].getAttribute('href'), '/chess/games/20/replay/?ply=1#replay-board');
+  const marker = review.getElementById('review-chart').children.find(node => node.tagName === 'a');
+  assert.equal(marker.getAttribute('href'), '#review-move-1');
 });
 
 test('the review shows an empty key-move message only after analysis completes', async () => {

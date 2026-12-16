@@ -18,8 +18,12 @@ class MoveTest(TestCase):
         self.game = Game.objects.create(room=self.room)
         self.client.force_login(self.user)
 
+    # spectra-scenario: two-sided-chess-play / Open an existing control-both-sides game
+    # spectra-scenario: two-sided-chess-play / Both sides move
     def test_both_sides_and_stale_move(self):
         url = reverse('chess:game-move', args=[self.game.pk])
+        page_url = reverse('chess:game-detail', args=[self.game.pk])
+        self.assertContains(self.client.get(page_url), 'data-game-mode="both"')
         start = self.game.current_fen
         response = self.client.post(url, json.dumps({'move': 'e2e4', 'fen': start}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
@@ -29,6 +33,8 @@ class MoveTest(TestCase):
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e7e5', 'fen': after}), content_type='application/json').status_code, 200)
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, ['e2e4', 'e7e5'])
+        squares = {square["coordinate"]: square["piece"] for square in self.client.get(page_url).context["squares"]}
+        self.assertEqual((squares["e2"], squares["e4"], squares["e7"], squares["e5"]), ("", "P", "", "p"))
 
     def test_illegal_move_and_other_user_are_rejected(self):
         url = reverse('chess:game-move', args=[self.game.pk])
@@ -41,6 +47,28 @@ class MoveTest(TestCase):
         self.assertEqual(self.client.post(url, data, content_type='application/json').status_code, 404)
         self.game.refresh_from_db()
         self.assertEqual(self.game.moves, [])
+
+    # spectra-scenario: two-sided-chess-play / Illegal or stale move
+    # spectra-scenario: two-sided-chess-play / Illegal or stale move / An illegal opening move in each mode
+    def test_illegal_opening_move_preserves_position_and_allows_retry_in_each_mode(self):
+        for mode in Game.Mode:
+            with self.subTest(mode=mode):
+                game = Game.objects.create(room=self.room, mode=mode, player_color=Game.Color.WHITE)
+                url = reverse("chess:game-move", args=[game.pk])
+                start = game.current_fen
+                self.assertContains(
+                    self.client.get(reverse("chess:game-detail", args=[game.pk])),
+                    'id="move-warning" role="alert"',
+                )
+                invalid = self.client.post(url, {"move": "e2e5", "fen": start}, content_type="application/json")
+                self.assertEqual(invalid.status_code, 400)
+                self.assertEqual(invalid.json(), {"error": "invalid_move"})
+                game.refresh_from_db()
+                self.assertEqual((game.current_fen, game.moves), (start, []))
+                retry = self.client.post(url, {"move": "e2e4", "fen": start}, content_type="application/json")
+                self.assertEqual(retry.status_code, 200)
+                game.refresh_from_db()
+                self.assertEqual(game.moves, ["e2e4"])
 
     @patch('apps.chess.tasks.analyse_game_review.apply_async')
     def test_checkmate_ends_game(self, dispatch):
@@ -59,6 +87,22 @@ class MoveTest(TestCase):
         self.assertEqual(self.client.post(url, json.dumps({'move': 'e2e4', 'fen': self.game.current_fen}), content_type='application/json').status_code, 400)
         review = GameReview.objects.get(game=self.game, fingerprint=review_fingerprint(self.game))
         dispatch.assert_called_once_with(args=(review.pk, str(review.attempt)), retry=False)
+
+    # spectra-scenario: post-game-computer-review / A completed game opens its review automatically / Endings that open the dialog
+    @patch("apps.chess.tasks.dispatch_review")
+    def test_white_checkmate_supplies_the_terminal_review_transition(self, dispatch):
+        fen = "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"
+        self.game.history_fen = self.game.current_fen = fen
+        self.game.save(update_fields=["history_fen", "current_fen"])
+        url = reverse("chess:game-move", args=[self.game.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {"move": "g6g7", "fen": fen}, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "finished")
+        self.assertEqual(response.json()["result"], "1-0")
+        self.assertEqual(response.json()["move_notice"], {"kind": "checkmate", "color": "white"})
+        review = GameReview.objects.get(game=self.game)
+        dispatch.assert_called_once_with(review.pk, review.attempt)
 
     @patch('apps.chess.tasks.analyse_game_review.apply_async')
     def test_claim_draw(self, dispatch):
@@ -147,6 +191,7 @@ class MoveTest(TestCase):
         self.assertContains(page, '對局已結束')
         self.assertNotContains(page, '被將軍')
 
+    # spectra-scenario: two-sided-chess-play / Engine cannot start
     def test_engine_start_failure_is_visible(self):
         url = reverse('chess:game-engine-start', args=[self.game.pk])
         with patch('apps.chess.gameplay.manager.start', side_effect=EngineError('startup_failed')):
@@ -182,13 +227,19 @@ class MoveTest(TestCase):
         self.assertEqual(self.client.post(reverse('chess:game-engine-start', args=[self.game.pk])).status_code, 404)
         self.assertEqual(self.client.post(reverse('chess:game-engine-lease', args=[self.game.pk]), '{}', content_type='application/json').status_code, 404)
 
+    # spectra-scenario: post-game-computer-review / A completed game opens its review automatically / Endings that open the dialog
     def test_threefold_repetition_can_be_claimed(self):
         url = reverse('chess:game-move', args=[self.game.pk])
-        for move in ['g1f3', 'g8f6', 'f3g1', 'f6g8'] * 2:
+        moves = ['g1f3', 'g8f6', 'f3g1', 'f6g8'] * 2
+        for move in moves:
             self.game.refresh_from_db()
             response = self.client.post(url, json.dumps({'move': move, 'fen': self.game.current_fen}), content_type='application/json')
             self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.client.post(reverse('chess:game-claim-draw', args=[self.game.pk])).status_code, 200)
+        response = self.client.post(reverse('chess:game-claim-draw', args=[self.game.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "finished", "result": "1/2-1/2"})
+        self.game.refresh_from_db()
+        self.assertEqual(self.game.moves, moves)
 
     def test_anonymous_access_is_rejected(self):
         self.client.logout()

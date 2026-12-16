@@ -9,6 +9,37 @@
   pointer-events: none;
 }
 
+.move-warning:not(:empty) {
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #f1a1ac;
+  border-radius: 0.5rem;
+  background: #3d2030;
+  color: #ffdce2;
+  font-weight: 600;
+}
+
+.replay-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.replay-toolbar {
+  flex-wrap: wrap;
+}
+
+.replay-events {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline-start: 1.5rem;
+}
+
+.replay-events [aria-current="step"] {
+  border-color: var(--blue);
+  background: #30203f;
+}
+
 .move-notice:not(:empty) {
   padding: 0.5rem 1rem;
   border: 1px solid #c4a0ff;
