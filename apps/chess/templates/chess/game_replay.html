@@ -4,12 +4,13 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜複盤棋譜｜ChessOracle</title>
-<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
+{% include 'partials/oracle_temple.html' %}
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'dc13116a6e28' %}">
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% include 'partials/palette.html' %}
 {% block replay_head %}{% endblock %}
 </head>
-<body>
+<body class="oracle-temple">
 <header class="header signed-in-header">
   <div class="wrap">
     {% include "core/partials/brand.html" with variant="game" %}
@@ -18,7 +19,7 @@
   </div>
 </header>
 <main class="wrap">
-  <div class="intro">
+  <div class="intro temple-heading">
     <div>{% block replay_heading %}<p class="kicker">複盤棋譜</p><h1>{{ game.name }}</h1>{% endblock %}</div>
     <span class="badge">{{ game.get_result_display }}</span>
   </div>

@@ -8,11 +8,31 @@
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% include 'partials/palette.html' %}
 <style>
-.account-shell{width:min(560px,calc(100% - 36px));margin:40px auto;padding:30px;border:1px solid var(--line);border-radius:20px;background:#191321}.account-shell a{color:var(--accent)}.account-shell h1{font-size:28px}.account-shell button{border:1px solid #c6a7ff55;border-radius:9px;background:linear-gradient(105deg,#8550c8,#a16cdb);padding:11px 20px;color:white}.account-shell form{margin-top:24px}.account-shell label{display:block}.account-shell input[type=checkbox]+label{display:inline}.account-shell ul{padding-left:22px}.account-shell li{margin:8px 0}.account-shell p{color:var(--muted)}.account-shell .messages{padding:12px;border:1px solid var(--line);border-radius:9px}
+.account-shell { width: min(35rem, calc(100% - 2.25rem)); margin: 2.5rem auto; }
+main.account-shell { min-height: 0; padding-block: clamp(1.25rem, 4vw, 1.75rem) !important; }
+.account-shell a { color: var(--accent); }
+.account-shell h1 { font-size: 1.75rem; }
+.account-shell button {
+  max-width: 100%;
+  padding: .65rem 1.15rem;
+  border: 1px solid var(--temple-gold-line);
+  border-radius: .5rem;
+  background: #39274c;
+  color: #fff4dc;
+}
+.account-shell button:hover { border-color: var(--temple-gold); }
+.account-shell form { margin-top: 1.5rem; }
+.account-shell label { display: block; }
+.account-shell input[type=checkbox] + label { display: inline; }
+.account-shell ul { padding-left: 1.375rem; }
+.account-shell li { margin: .5rem 0; }
+.account-shell p { color: var(--muted); }
+.account-shell .messages { padding: .75rem; border: 1px solid var(--temple-line); border-radius: .5rem; }
 </style>
+{% include 'partials/oracle_temple.html' %}
 {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="oracle-temple">
 {% include "core/partials/account_header.html" %}
 <main class="account-shell">
 {% block body %}

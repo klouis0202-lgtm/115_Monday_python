@@ -1,7 +1,7 @@
 {% extends "core/workspace_base.html" %}
 {% block title %}我的群組｜ChessOracle{% endblock %}
 {% block workspace_content %}
-<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20"><a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 返回我的房間</a><header class="mt-6 flex flex-wrap items-end justify-between gap-4"><div><p class="text-sm font-bold tracking-widest theme-accent">ChessOracle</p><h1 class="mt-3 text-3xl font-bold sm:text-5xl">我的群組</h1><p class="mt-3 theme-muted">管理你建立或已加入的群組。</p></div><a href="{% url 'chess:group-create' %}" class="rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立群組</a></header>
+<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20"><a href="{% url 'chess:room-list' %}" class="text-sm font-semibold theme-accent">← 返回我的房間</a><header class="temple-heading mt-6 flex flex-wrap items-end justify-between gap-4"><div><p class="text-sm font-bold tracking-widest theme-accent">ChessOracle</p><h1 class="mt-3 text-3xl font-bold sm:text-5xl">我的群組</h1><p class="mt-3 theme-muted">管理你建立或已加入的群組。</p></div><a href="{% url 'chess:group-create' %}" class="rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立群組</a></header>
 {% for message in messages %}<p role="status" class="mt-4 theme-accent">{{ message }}</p>{% endfor %}
 <form method="post" action="{% url 'chess:group-list' %}" class="card mt-6 space-y-3 rounded-2xl p-4">
   {% csrf_token %}

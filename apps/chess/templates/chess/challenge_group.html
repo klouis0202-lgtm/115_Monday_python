@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/trial_management.css' '1' %}">
 {% endblock %}
 {% block content %}
-  <div class="intro">
+  <div class="intro temple-heading">
     <div>
       <h1>多人神諭試煉</h1>
       <p class="sub">{{ group.name }}</p>
@@ -42,7 +42,7 @@
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
-        <button class="outline" type="submit">開房</button>
+        <button class="outline temple-primary" type="submit">開房</button>
       </form>
     </section>
   </div>

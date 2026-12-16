@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Game, GroupApplication, GroupGameShare, Room, RoomGroup
+from .models import Game, GroupApplication, GroupGameShare, Room, RoomGroup, WeeklyOracleBoard
 
 
 class GroupHomeTests(TestCase):
@@ -79,6 +79,21 @@ class GroupHomeTests(TestCase):
             {"rank": 3, "name": "Third", "score": "89", "count": 4},
         ])
         self.assertContains(response, 'data-weekly-leader', count=2)
+        rows = response.content.decode().split("<tr")
+        self.assertEqual(
+            [name for name in ("First", "Tied", "Third")
+             if any(name in row and "data-weekly-leader" in row for row in rows)],
+            ["First", "Tied"],
+        )
+
+    def test_archived_standings_mark_both_tied_leaders(self):
+        self.client.force_login(self.member)
+        week = WeeklyOracleBoard.objects.create(group=self.group, starts_on=date(2026, 1, 4), standings=[
+            {"rank": 1, "name": "First", "score": "91", "count": 2},
+            {"rank": 1, "name": "Tied", "score": "91", "count": 1},
+            {"rank": 3, "name": "Third", "score": "89", "count": 4},
+        ])
+        response = self.client.get(reverse("chess:weekly-oracle", args=[self.group.pk, week.starts_on.isoformat()]))
         rows = response.content.decode().split("<tr")
         self.assertEqual(
             [name for name in ("First", "Tied", "Third")

@@ -38,14 +38,16 @@
         <p data-state="ranking-pending" role="status">參賽者評分中，總分和排名會一起公布。</p>
         <a class="outline" href="{% if question.number %}?question={{ question.number }}{% else %}?{% endif %}">更新排名</a>
       {% elif standings %}
-        <table data-state="ranking-complete">
-          <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">總分</th></tr></thead>
-          <tbody>
-            {% for entry in standings %}
-              <tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.total }}／{{ total_points }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
+        <div class="temple-scroll" role="region" aria-labelledby="challenge-leaderboard" tabindex="0">
+          <table class="trial-standings" data-state="ranking-complete">
+            <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">總分</th></tr></thead>
+            <tbody>
+              {% for entry in standings %}
+                <tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.total }}／{{ total_points }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% else %}
         <p data-state="ranking-empty">{% if invited_trial %}這場試煉沒有可顯示的排名。{% else %}這場試煉沒有人答完五題。{% endif %}</p>
       {% endif %}

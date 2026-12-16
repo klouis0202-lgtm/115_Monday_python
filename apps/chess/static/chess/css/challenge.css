@@ -1,3 +1,88 @@
+.trial-page .header {
+  border-color: var(--temple-line);
+}
+
+.trial-page :is(.trial-back-links, .intro, .toolbar) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.trial-page .trial-back-links {
+  margin-bottom: 1rem;
+}
+
+.trial-page .intro > div {
+  overflow-wrap: anywhere;
+}
+
+.trial-page main > .panel + :is(.panel, .layout),
+.trial-page main > .layout + .panel {
+  margin-top: 1rem;
+}
+
+.trial-page :is(.trial-home-link, .panel li > a) {
+  color: var(--blue);
+}
+
+.trial-page :is(.panel form, .challenge-controls) {
+  margin-top: .75rem;
+}
+
+.trial-page .panel form > p {
+  margin-block: .75rem;
+}
+
+.trial-page :is(.panel, .challenge-controls) :is(input:not([type="checkbox"]), select) {
+  max-width: 100%;
+  padding: .5rem .625rem;
+  border: 1px solid var(--temple-line);
+  border-radius: .5rem;
+  background: var(--temple-floor);
+  color: var(--ink);
+  font: inherit;
+}
+
+.trial-page .panel :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--temple-gold);
+}
+
+.trial-page .panel input[aria-invalid="true"] {
+  border-color: #ffb2c2;
+}
+
+.trial-page .errorlist {
+  padding-inline-start: 1.25rem;
+  color: #ffb2c2;
+}
+
+.trial-page .temple-primary:disabled {
+  border-color: var(--temple-line);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: default;
+}
+
+.trial-standings {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: .5rem;
+}
+
+.trial-standings :is(th, td) {
+  padding: .5rem .625rem;
+  border-bottom: 1px solid var(--temple-line);
+  text-align: start;
+}
+
+.trial-standings :is(th, td):is(:first-child, :last-child) {
+  white-space: nowrap;
+}
+
+.trial-standings th {
+  color: var(--muted);
+}
+
 .challenge-questions {
   display: flex;
   flex-wrap: wrap;
@@ -11,8 +96,9 @@
   padding: .55rem .75rem;
 }
 
-.challenge-questions a[aria-current="page"] {
-  border-color: var(--blue);
+.trial-page :is(.challenge-questions, .toolbar) a[aria-current="page"] {
+  border-color: var(--temple-gold-line);
+  color: var(--temple-gold);
   font-weight: 700;
 }
 
@@ -50,4 +136,22 @@
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1rem;
+}
+
+@media (max-width: 42.5rem) {
+  .trial-page .header .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .25rem .5rem;
+  }
+
+  .trial-home-link {
+    grid-column: 1 / -1;
+    width: fit-content;
+    padding-block: .25rem;
+  }
+
+  .trial-page .intro {
+    align-items: flex-start;
+  }
 }

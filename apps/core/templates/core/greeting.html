@@ -1,14 +1,17 @@
-<!doctype html>
-<html lang="zh-Hant">
-  <head>
-    <meta charset="utf-8">
-    <title>打招呼</title>
-  {% include 'partials/palette.html' %}
-</head>
-  <body>
+{% extends "core/base.html" %}
+{% block title %}打招呼｜ChessOracle{% endblock %}
+{% block extra_head %}
+{% include "chess/partials/dark_theme.html" %}
+{% include "partials/oracle_temple.html" %}
+{% endblock %}
+{% block body_attributes %} class="oracle-temple"{% endblock %}
+{% block content %}
+<main class="temple-contained">
+  <section class="temple-heading">
     <h1>你好，{{ name }}！</h1>
     <p>這個名字會由 Django 替換。</p>
-    <h1>你的年齡是 {{ age }} 歲。</h1>
+    <p>你的年齡是 {{ age }} 歲。</p>
     <a href="{% url 'core:home' %}">回到首頁</a>
-  </body>
-</html>
+  </section>
+</main>
+{% endblock %}

@@ -7,10 +7,11 @@
     <script src="https://cdn.tailwindcss.com"></script>
   {% include 'chess/partials/dark_theme.html' %}
 {% include 'partials/palette.html' %}
+{% include 'partials/oracle_temple.html' %}
 </head>
-  <body class="min-h-screen theme-inset theme-text">
+  <body class="min-h-screen oracle-temple">
     <main class="mx-auto flex min-h-screen max-w-md items-center px-6 py-12">
-      <section class="w-full rounded-3xl border theme-border theme-surface p-8 shadow-sm">
+      <section class="temple-heading w-full">
         <a href="{% url 'chess:room-list' %}" class="text-sm font-bold theme-accent">
           ← 回到我的房間
         </a>

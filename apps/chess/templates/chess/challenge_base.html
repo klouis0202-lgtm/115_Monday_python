@@ -5,23 +5,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}神諭試煉{% endblock %}｜ChessOracle</title>
-  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'dc13116a6e28' %}">
   <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/trial_invitation.css' '1' %}">
   <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
   {% include 'partials/palette.html' %}
+  {% include 'partials/oracle_temple.html' %}
+  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/challenge.css' '2' %}">
   {% block head %}{% endblock %}
 </head>
-<body>
+<body class="oracle-temple trial-page">
   <header class="header signed-in-header">
     <div class="wrap">
       {% include "core/partials/brand.html" with variant="game" %}
-      <a href="{% url 'chess:challenge-home' %}">神諭試煉</a>
+      <a class="trial-home-link" href="{% url 'chess:challenge-home' %}">神諭試煉</a>
       {% include "core/partials/account_actions.html" %}
     </div>
   </header>
   <main class="wrap">
     {% include 'chess/partials/trial_invitation.html' %}
-    <nav class="intro" aria-label="試煉返回導覽">
+    <nav class="trial-back-links" aria-label="試煉返回導覽">
       <a class="outline" href="{% url 'chess:room-list' %}">我的房間</a>
       {% if trial_room_id %}
         <a class="outline" href="{% url 'chess:room-detail' trial_room_id %}">回到房間</a>

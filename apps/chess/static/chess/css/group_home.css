@@ -251,71 +251,13 @@ body:has(.group-home)::before {
     box-shadow: none;
 }
 
-.group-home .delete-action {
-    margin-block: 0.25rem;
-    background: #311b29;
-    border-color: #a6536a;
-    color: #ffbec8;
-}
-
-.group-home .delete-action:hover {
-    background: #673144;
+.group-home [data-deletion] > .temple-danger {
+    margin-block: .25rem;
 }
 
 .group-home :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
-}
-
-.group-home [data-weekly-leader] {
-    background: #241b2c;
-}
-
-.group-home-crown {
-    position: relative;
-    display: inline-grid;
-    place-items: center;
-    width: 1.375rem;
-    height: 1.375rem;
-    margin-inline-end: 0.25rem;
-    vertical-align: middle;
-    border-radius: 50%;
-    background: radial-gradient(circle, #e4bf7252, #e4bf7218 65%, transparent 72%);
-    box-shadow: 0 0 0.75rem #e4bf7270;
-}
-
-.group-home-crown::before {
-    width: 0.875rem;
-    height: 0.75rem;
-    background: var(--group-gold);
-    clip-path: polygon(0 16%, 29% 42%, 50% 0, 71% 42%, 100% 16%, 87% 90%, 13% 90%);
-    content: "";
-}
-
-@media (max-width: 40rem) {
-    .group-home #group-weekly-oracle > .card {
-        padding-inline: 0.5rem;
-    }
-
-    .group-home #group-weekly-oracle table {
-        table-layout: fixed;
-        font-size: 0.875rem;
-    }
-
-    .group-home #group-weekly-oracle :is(th, td) {
-        padding-inline: 0.25rem;
-        white-space: normal;
-        overflow-wrap: anywhere;
-    }
-
-    .group-home #group-weekly-oracle th:first-child {
-        width: 3rem;
-    }
-
-    .group-home #group-weekly-oracle th:nth-child(3),
-    .group-home #group-weekly-oracle th:nth-child(4) {
-        width: 2.875rem;
-    }
 }
 
 @media (min-width: 64rem) {

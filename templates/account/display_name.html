@@ -3,7 +3,7 @@
 {% block workspace_content %}
 <main class="mx-auto max-w-xl px-6 py-12 sm:py-20">
   <a href="{% url 'core:workspace' %}" class="text-sm font-semibold theme-accent">← 回到我的工作區</a>
-  <section class="mt-6 rounded-3xl border theme-border theme-surface p-6 sm:p-10">
+  <section class="temple-heading mt-6">
     <h1 class="text-3xl font-bold">修改個人資料</h1>
     {% for message in messages %}
       <p role="status" class="mt-4 theme-accent">{{ message }}</p>

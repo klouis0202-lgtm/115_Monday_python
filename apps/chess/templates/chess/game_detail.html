@@ -4,12 +4,13 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
-<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' '3ef8922fe3ea' %}">
+{% include 'partials/oracle_temple.html' %}
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'dc13116a6e28' %}">
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'c332227b3685' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
-<body>
+<body class="oracle-temple">
 <header class="header signed-in-header">
   <div class="wrap">
     {% include "core/partials/brand.html" with variant="game" %}
@@ -18,7 +19,7 @@
   </div>
 </header>
 <main class="wrap">
-<div class="intro"><div><p class="kicker">對局工作區</p><h1>{{ game.name }}</h1><p class="sub">{{ room.name }} · 代碼 {{ game.code }} · {{ game.date|date:"Y 年 n 月 j 日" }}</p></div><span class="badge">{{ game.get_status_display }}</span></div>
+<div class="intro temple-heading"><div><p class="kicker">對局工作區</p><h1>{{ game.name }}</h1><p class="sub">{{ room.name }} · 代碼 {{ game.code }} · {{ game.date|date:"Y 年 n 月 j 日" }}</p></div><span class="badge">{{ game.get_status_display }}</span></div>
 {% for message in messages %}<p role="status" class="message">{{ message }}</p>{% endfor %}
 <div class="layout">
 <section class="board-card" aria-label="對局棋盤">
@@ -53,7 +54,7 @@
     <option value="">選擇群組</option>
     {% for group in share_groups %}<option value="{{ group.pk }}">{{ group.name }}</option>{% endfor %}
   </select>
-  <button type="submit">分享棋譜</button>
+  <button type="submit" class="outline temple-primary">分享棋譜</button>
 </form>
 </section>
 {% endif %}
@@ -65,11 +66,13 @@
 <p id="analysis-status" role="status">{% if game.status == 'finished' %}對局已結束，沒有建議走法。{% elif board_error or game.status != 'ongoing' %}這個局面無法分析。{% elif computer_turn %}電腦落子後將更新局面分析。{% else %}等待引擎就緒。{% endif %}</p>
 <button id="analysis-retry" type="button" hidden>重試分析</button>
 {% if game.mode == 'both' %}
+<div class="temple-scroll">
 <table class="analysis-table" id="analysis-result" hidden>
 <caption>{{ side_to_move }}下一手候選</caption>
 <thead><tr><th scope="col">走法</th><th scope="col">預估評分（白方視角）</th></tr></thead>
 <tbody id="analysis-candidates"></tbody>
 </table>
+</div>
 {% else %}
 <dl class="facts" id="analysis-result" hidden>
 <div><dt>最佳走法</dt><dd><span id="analysis-move"></span><p id="analysis-move-description" hidden></p></dd></div>

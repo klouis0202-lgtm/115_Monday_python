@@ -1,13 +1,13 @@
 {% extends 'chess/challenge_base.html' %}
 {% block title %}新增神諭試煉{% endblock %}
 {% block content %}
-  <div class="intro"><h1>新增神諭試煉</h1></div>
+  <div class="intro temple-heading"><h1>新增神諭試煉</h1></div>
   <section class="panel challenge-card">
     <a class="back" href="{% url 'chess:room-trials' room.pk %}">← 返回 {{ room.name }} 的神諭試煉</a>
     {% if preparing %}<p class="message" data-state="preparing" role="status">題庫準備中，請稍後再試。</p>{% endif %}
     <form class="toolbar" method="post" action="{% url 'chess:room-trial-create' room.pk %}">
       {% csrf_token %}
-      <button class="outline" type="submit">開始試煉</button>
+      <button class="outline temple-primary" type="submit">開始試煉</button>
     </form>
   </section>
 {% endblock %}

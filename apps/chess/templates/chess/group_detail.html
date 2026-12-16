@@ -4,6 +4,7 @@
 {% block workspace_head %}
 <link rel="stylesheet" href="{% static 'chess/css/group_chat.css' %}">
 <link rel="stylesheet" href="{% static 'chess/css/group_home.css' %}">
+<link rel="stylesheet" href="{% static 'chess/css/weekly_oracle.css' %}">
 {% endblock %}
 {% block workspace_content %}
 <main class="group-home" data-room-list data-group="{{ group.pk }}" data-url="{% url 'chess:group-room-list-data' group.pk %}" data-login="{% url 'account_login' %}">
@@ -114,7 +115,7 @@
   {% endif %}
     </div>
   </div>
-  {% include "chess/partials/weekly_oracle_board.html" with group_home_board=True %}
+  {% include "chess/partials/weekly_oracle_board.html" %}
 </main>
 <script src="{% static 'chess/js/room_list.js' %}" defer></script>
 <script src="{% static 'chess/js/group_chat.js' %}" defer></script>

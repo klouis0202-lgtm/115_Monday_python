@@ -1,0 +1,114 @@
+.oracle-temple {
+    --temple-floor: #0c0913;
+    --temple-panel: #191321;
+    --temple-shadow: #15101e;
+    --temple-line: #c4a0ff33;
+    --temple-gold: #e4bf72;
+    --temple-gold-line: #e4bf7270;
+    --temple-light: radial-gradient(ellipse at 0 0, #332455, transparent 66%);
+    --temple-title-font: "Noto Serif TC", "Songti TC", PMingLiU, Georgia, serif;
+    background: var(--temple-floor);
+    color: #f1ecfa;
+}
+
+body.oracle-temple::before {
+    content: none;
+}
+
+.oracle-temple :is(h1, h2, h3) {
+    font-family: var(--temple-title-font);
+    overflow-wrap: anywhere;
+}
+
+.oracle-temple :is(.temple-heading, .account-shell) {
+    min-width: 0;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    border: 1px solid var(--temple-line);
+    border-radius: .75rem;
+    background: var(--temple-light), var(--temple-shadow);
+    overflow-wrap: anywhere;
+}
+
+.oracle-temple :is(.paper-card, .card, .theme-surface) {
+    background: var(--temple-panel);
+    border-color: var(--temple-line);
+}
+
+.oracle-temple :is(.theme-primary, .temple-primary) {
+    border: 1px solid var(--temple-gold-line);
+    background: linear-gradient(135deg, #39274c, #281c39);
+    color: #fff4dc;
+    box-shadow: inset 0 0 .625rem #e4bf7212, 0 0 .875rem #e4bf7217;
+}
+
+.oracle-temple :is(.theme-primary, .temple-primary):hover {
+    border-color: var(--temple-gold);
+    background: #442f57;
+}
+
+.oracle-temple .workspace-header nav a[aria-current="page"] {
+    border-color: var(--temple-gold-line);
+    color: #f0d499;
+}
+
+.oracle-temple :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--temple-gold);
+    outline-offset: 2px;
+}
+
+.oracle-temple :is(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.oracle-temple :is(a, button, label, .errorlist, .helptext) {
+    overflow-wrap: anywhere;
+}
+
+.oracle-temple .temple-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.oracle-temple .temple-danger {
+    border: 1px solid #c76b82;
+    background: #3a1d2b;
+    color: #ffd7e0;
+}
+
+.oracle-temple .temple-danger:enabled:hover {
+    background: #5a2337;
+}
+
+.oracle-temple .temple-danger:disabled {
+    opacity: .5;
+}
+
+.oracle-temple [data-delete-dialog] {
+    max-height: calc(100% - 2rem);
+    color: #f1ecfa;
+}
+
+.oracle-temple [data-delete-dialog]::backdrop {
+    background: #08060cc4;
+}
+
+.oracle-temple .temple-contained {
+    width: min(54rem, calc(100% - 2.25rem));
+    margin-inline: auto;
+}
+
+.oracle-temple .temple-contained a {
+    color: var(--accent);
+}
+
+@media (max-width: 40rem) {
+    .oracle-temple {
+        --temple-light: radial-gradient(ellipse 18rem 9rem at 0 0, #30234a, transparent);
+    }
+
+    .oracle-temple .workspace-header nav {
+        flex-wrap: wrap;
+    }
+}

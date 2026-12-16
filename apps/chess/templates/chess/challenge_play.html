@@ -1,10 +1,7 @@
 {% extends 'chess/challenge_base.html' %}
 {% load chess_assets tz %}
-{% block head %}
-  <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/challenge.css' '1' %}">
-{% endblock %}
 {% block content %}
-  <div class="intro">
+  <div class="intro temple-heading">
     <div>
       {% if trial_room_id %}<a class="back" href="{% url 'chess:room-trials' trial_room_id %}">返回房間的神諭試煉</a>{% endif %}
       <h1>{{ challenge_label|default:"神諭試煉" }}</h1>
@@ -58,7 +55,7 @@
                 <option value="n">馬</option>
               </select>
             </label>
-            <button id="challenge-confirm" type="submit" disabled>確認這一步</button>
+            <button class="outline temple-primary" id="challenge-confirm" type="submit" disabled>確認這一步</button>
           </div>
         </form>
         <noscript><p>請啟用 JavaScript 後作答。</p></noscript>

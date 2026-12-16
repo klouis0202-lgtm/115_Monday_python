@@ -1,0 +1,54 @@
+.weekly-oracle-player {
+    overflow-wrap: anywhere;
+}
+
+#group-weekly-oracle [data-weekly-leader] {
+    background: #241b2c;
+}
+
+.weekly-oracle-crown {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    margin-inline-end: 0.25rem;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: radial-gradient(circle, #e4bf7252, #e4bf7218 65%, transparent 72%);
+    box-shadow: 0 0 0.75rem #e4bf7270;
+}
+
+.weekly-oracle-crown::before {
+    width: 0.875rem;
+    height: 0.75rem;
+    background: var(--temple-gold, #e4bf72);
+    clip-path: polygon(0 16%, 29% 42%, 50% 0, 71% 42%, 100% 16%, 87% 90%, 13% 90%);
+    content: "";
+}
+
+@media (max-width: 40rem) {
+    #group-weekly-oracle > .card {
+        padding-inline: 0.5rem;
+    }
+
+    #group-weekly-oracle table {
+        table-layout: fixed;
+        font-size: 0.875rem;
+    }
+
+    #group-weekly-oracle :is(th, td) {
+        padding-inline: 0.25rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    #group-weekly-oracle th:first-child {
+        width: 3rem;
+    }
+
+    #group-weekly-oracle th:nth-child(3),
+    #group-weekly-oracle th:nth-child(4) {
+        width: 2.875rem;
+    }
+}

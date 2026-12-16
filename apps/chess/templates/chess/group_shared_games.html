@@ -2,10 +2,12 @@
 {% block title %}共享棋譜｜{{ group.name }}｜ChessOracle{% endblock %}
 {% block workspace_content %}
 <main class="mx-auto max-w-4xl px-6 py-12 sm:py-16">
-  <a href="{% url 'chess:group-detail' group.pk %}" class="text-sm font-semibold theme-accent">← 返回 {{ group.name }}</a>
-  <h1 class="mt-4 text-3xl font-bold">共享棋譜</h1>
+  <header class="temple-heading">
+    <a href="{% url 'chess:group-detail' group.pk %}" class="text-sm font-semibold theme-accent">← 返回 {{ group.name }}</a>
+    <h1 class="mt-4 text-3xl font-bold">共享棋譜</h1>
+  </header>
   <form method="get" class="mt-4 flex flex-wrap items-end gap-3">
-    <div>{% include 'chess/partials/date_filter_field.html' with date_label='對局日期' %}</div>
+    <div class="min-w-0 max-w-full">{% include 'chess/partials/date_filter_field.html' with date_label='對局日期' %}</div>
     <button type="submit" class="theme-primary rounded-xl px-5 py-2">搜尋</button>
   </form>
   <ul class="mt-6 space-y-3" data-shared-list="{{ group.pk }}">
@@ -28,11 +30,11 @@
         {% endif %}
       </li>
     {% empty %}
-      <li class="theme-muted">{% if date_filter.date.value %}沒有符合日期的共享棋譜。{% else %}這個群組還沒有共享棋譜。{% endif %}</li>
+      <li class="card rounded-xl p-4 theme-muted">{% if date_filter.date.value %}沒有符合日期的共享棋譜。{% else %}這個群組還沒有共享棋譜。{% endif %}</li>
     {% endfor %}
   </ul>
   {% if page.has_other_pages %}
-    <nav class="mt-6 flex items-center gap-4" aria-label="棋譜分頁">
+    <nav class="mt-6 flex flex-wrap items-center gap-4" aria-label="棋譜分頁">
       {% if page.has_previous %}<a class="theme-accent" href="{% querystring page=page.previous_page_number %}">上一頁</a>{% endif %}
       <span>第 {{ page.number }} / {{ page.paginator.num_pages }} 頁</span>
       {% if page.has_next %}<a class="theme-accent" href="{% querystring page=page.next_page_number %}">下一頁</a>{% endif %}

@@ -85,3 +85,91 @@
   font-weight: 600;
   white-space: nowrap;
 }
+
+.oracle-temple .intro {
+  flex-wrap: wrap;
+}
+
+.oracle-temple .intro > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.oracle-temple .badge {
+  border-color: var(--temple-gold-line);
+  color: #f0d499;
+}
+
+.oracle-temple :is(.board-card, .panel) {
+  min-width: 0;
+  border-color: var(--temple-line);
+  background: var(--temple-panel);
+  overflow-wrap: anywhere;
+}
+
+.oracle-temple .board {
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  border-color: var(--temple-gold-line);
+}
+
+.oracle-temple .square:focus-visible {
+  outline-offset: -3px;
+  z-index: 2;
+}
+
+.oracle-temple .aside {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.oracle-temple .toolbar {
+  flex-wrap: wrap;
+}
+
+.oracle-temple .selection {
+  flex: 1 1 10rem;
+  max-width: none;
+}
+
+.oracle-temple :is(#claim-draw, #engine-retry, #analysis-retry, #share-group) {
+  min-height: 44px;
+  padding: .375rem .625rem;
+  border: 1px solid var(--temple-line);
+  border-radius: .375rem;
+  background: var(--temple-shadow);
+  color: var(--ink);
+  font: inherit;
+}
+
+.oracle-temple :is(#claim-draw, #engine-retry, #analysis-retry):enabled:hover {
+  border-color: var(--temple-gold-line);
+}
+
+.oracle-temple #claim-draw:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.oracle-temple #share-group {
+  display: block;
+  width: 100%;
+  margin-block: .375rem .75rem;
+}
+
+.oracle-temple :is(.replay-events [aria-current="step"], .square[aria-pressed="true"]) {
+  --blue: var(--temple-gold);
+}
+
+@media (max-width: 31.25rem) {
+  .oracle-temple .wrap {
+    width: calc(100% - 1.75rem);
+  }
+
+  .oracle-temple :is(.board-card, .panel) {
+    padding: .875rem;
+  }
+
+  .oracle-temple .facts div {
+    gap: .5rem;
+  }
+}
