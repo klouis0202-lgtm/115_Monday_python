@@ -4,6 +4,24 @@ from .group_membership import groups_for_player
 from .models import GROUP_CODE_ALPHABET, GROUP_CODE_LENGTH, Game, Room, RoomGroup
 
 
+class RecordDateFilter(forms.Form):
+    date = forms.DateField(
+        label="日期",
+        required=False,
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+        error_messages={"invalid": "請輸入有效的日期。"},
+    )
+
+    def apply(self, records, field):
+        if not self.is_bound:
+            return records
+        if not self.is_valid():
+            return records.none()
+        selected_date = self.cleaned_data["date"]
+        return records.filter(**{field: selected_date}) if selected_date else records
+
+
 class RoomForm(forms.ModelForm):
     def __init__(self, *args, user=None, group=None, **kwargs):
         super().__init__(*args, **kwargs)

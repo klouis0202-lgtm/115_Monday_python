@@ -78,6 +78,7 @@ test('the saved black viewpoint still places pieces on the recorded coordinates'
 });
 
 // spectra-scenario: chess-post-game-replay / The rules-based summary identifies recorded events
+// spectra-scenario: group-shared-games / Jump to a recorded capture while analysis is unavailable
 test('selecting a recorded event jumps to its resulting position', () => {
   const {event, cells, previous, status} = replayPage();
   assert.equal(event.disabled, false);

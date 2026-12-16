@@ -6,7 +6,7 @@
   const status = root.querySelector('[data-delete-status]'); let kind = '', busy = false, deleting = false, generation = 0;
   function explain() {
     const option = select.selectedOptions[0];
-    message.textContent = option ? `確定刪除「${option.textContent}」？${kind === 'room' ? '房間內的所有對局也會一併刪除，且無法復原。' : '群組將被刪除，房間會保留並解除群組歸屬。'}` : '沒有可刪除的項目。';
+    message.textContent = option ? `確定刪除「${option.textContent}」？${kind === 'room' ? '房間、對局、共享棋譜及房內試煉將無法再開啟。' : '群組將被刪除，房間會保留並解除群組歸屬。'}` : '沒有可刪除的項目。';
     confirm.disabled = !option || busy;
   }
   async function open(type) {

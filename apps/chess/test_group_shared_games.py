@@ -251,6 +251,45 @@ class GroupGameShareTests(TestCase):
         response = self.client.get(self.replay_url(share))
         self.assertContains(response, 'id="replay-unavailable"')
         self.assertNotContains(response, 'id="replay-data"')
+        self.assertNotContains(response, 'id="replay-events"')
+
+    # spectra-scenario: group-shared-games / Jump to a recorded capture while analysis is unavailable
+    # spectra-scenario: group-shared-games / Display a valid record without events
+    # spectra-scenario: group-shared-games / An invalid record has no event navigation
+    def test_shared_replay_supplies_recorded_events_without_review(self):
+        share = self.create_share()
+        self.client.force_login(self.member)
+        response = self.client.get(self.replay_url(share))
+        self.assertEqual(response.context["replay_summary"]["events"], [])
+        board = chess.Board()
+        moves = ["e2e4", "d7d5", "e4d5"]
+        for move in moves:
+            board.push_uci(move)
+        Game.objects.filter(pk=self.game.pk).update(moves=moves, current_fen=board.fen())
+        response = self.client.get(self.replay_url(share))
+        self.assertContains(response, 'data-replay-ply="3"')
+        self.assertContains(response, "2. exd5")
+        self.assertContains(response, "吃子")
+        self.assertFalse(self.game.reviews.exists())
+
+    # spectra-scenario: group-shared-games / Source-game deletion invalidates multiple shares
+    def test_revocation_hides_shares_in_every_group(self):
+        from django.utils import timezone
+
+        other = Game.objects.create(room=self.room, name="Other game", status=Game.Status.FINISHED)
+        share_a, share_b = self.create_share(), self.create_share(self.group_b)
+        other_a = self.create_share(game=other)
+        other_b = self.create_share(self.group_b, other)
+        Game.objects.filter(pk=self.game.pk).update(access_revoked_at=timezone.now())
+        self.assertEqual(self.client.post(self.share_url(), {"group": self.group_a.pk}).status_code, 404)
+        for share, visible, viewer in ((share_a, other_a, self.member), (share_b, other_b, self.sharer)):
+            self.client.force_login(viewer)
+            self.assertEqual(self.client.get(self.replay_url(share)).status_code, 404)
+            self.assertEqual(self.client.get(self.review_url(share)).status_code, 404)
+            page = self.client.get(reverse("chess:group-shared-games", args=[share.group_id]))
+            self.assertNotContains(page, self.replay_url(share))
+            self.assertContains(page, self.replay_url(visible))
+        self.assertEqual(self.game.group_shares.count(), 2)
 
     # spectra-scenario: group-shared-games / Reject an unauthorized shared read
     def test_replay_rejects_cross_group_and_withdrawn_links(self):

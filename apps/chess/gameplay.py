@@ -5,7 +5,7 @@ import chess
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_POST
 
@@ -99,7 +99,7 @@ def game_move(request, game_id):
     except (ValueError, KeyError, TypeError):
         return JsonResponse({'error': 'invalid_request'}, status=400)
     with transaction.atomic():
-        game = get_object_or_404(Game.objects.select_for_update(), pk=game_id, room__owner=request.user)
+        game = get_object_or_404(Game.objects.visible().select_for_update(), pk=game_id, room__owner=request.user)
         if game.current_fen != expected_fen:
             return JsonResponse({'error': 'stale_position'}, status=409)
         if game.status != Game.Status.ONGOING:
@@ -119,7 +119,7 @@ def game_move(request, game_id):
 @require_POST
 def game_claim_draw(request, game_id):
     with transaction.atomic():
-        game = get_object_or_404(Game.objects.select_for_update(), pk=game_id, room__owner=request.user)
+        game = get_object_or_404(Game.objects.visible().select_for_update(), pk=game_id, room__owner=request.user)
         if game.status != Game.Status.ONGOING:
             return JsonResponse({'error': 'game_finished'}, status=400)
         try:
@@ -141,7 +141,7 @@ def game_claim_draw(request, game_id):
 @login_required
 @require_POST
 def engine_start(request, game_id):
-    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    game = get_object_or_404(Game.objects.visible(), pk=game_id, room__owner=request.user)
     if not game.uses_stockfish:
         return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
@@ -157,7 +157,7 @@ def engine_start(request, game_id):
 @login_required
 @require_POST
 def engine_lease(request, game_id):
-    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    game = get_object_or_404(Game.objects.visible(), pk=game_id, room__owner=request.user)
     if not game.uses_stockfish:
         return JsonResponse({'error': 'invalid_mode'}, status=409)
     try:
@@ -188,7 +188,8 @@ def engine_error_response(exc):
 @login_required
 @require_POST
 def computer_move(request, game_id):
-    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
+    owned = Game.objects.visible().filter(pk=game_id, room__owner=request.user)
+    game = get_object_or_404(owned)
     try:
         data = json.loads(request.body)
         expected_fen, token = data['fen'], data['token']
@@ -222,14 +223,15 @@ def computer_move(request, game_id):
     if not isinstance(move, chess.Move) or move not in board.legal_moves:
         return JsonResponse({'error': 'move_unavailable'}, status=503)
 
-    # The conditional update checks the saved snapshot and commits in one statement.
-    return save_move(game, board, move)
+    with transaction.atomic():
+        get_object_or_404(owned.select_for_update())
+        return save_move(game, board, move)
 
 
 @login_required
 @require_POST
 def engine_analysis(request, game_id):
-    owned = Game.objects.filter(pk=game_id, room__owner=request.user)
+    owned = Game.objects.visible().filter(pk=game_id, room__owner=request.user)
     game = get_object_or_404(owned)
     if not game.uses_stockfish:
         return JsonResponse({'error': 'invalid_mode'}, status=409)
@@ -273,6 +275,8 @@ def engine_analysis(request, game_id):
     if not owned.filter(
         current_fen=expected_fen, history_fen=game.history_fen, moves=game.moves, status=Game.Status.ONGOING,
     ).exists():
+        if not owned.exists():
+            raise Http404
         return JsonResponse({'error': 'stale_position'}, status=409)
     lines = info if both_sides else [info]
     if len(lines) != candidate_count:

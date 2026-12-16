@@ -11,17 +11,30 @@
       <button class="outline" type="submit">開始或繼續試煉</button>
     </form>
   </section>
-  {% if challenges or group_history %}
     <section class="panel">
       <h2>我的試煉紀錄</h2>
+      <form method="get">
+        {% include 'chess/partials/date_filter_field.html' with date_label='建立日期' %}
+        <button type="submit" class="outline">搜尋</button>
+      </form>
       <ul>
         {% for item in challenges %}
-          <li><a href="{% url 'chess:challenge-play' item.public_id %}">個人試煉 · {{ item.created_at|date:"Y/m/d H:i" }}</a></li>
+          <li>
+            <a href="{% url 'chess:challenge-play' item.public_id %}">個人試煉</a> ·
+            {% include 'chess/partials/trial_created_at.html' with trial=item %}
+            <a class="outline" href="{% url 'chess:challenge-delete' item.public_id %}">刪除試煉</a>
+          </li>
         {% endfor %}
         {% for item in group_history %}
-          <li><a href="{% url 'chess:challenge-history' item.public_id %}">{{ item.name|default:"多人試煉" }} · {{ item.reveal_at|date:"Y/m/d H:i" }}</a></li>
+          <li>
+            <a href="{% url 'chess:challenge-history' item.public_id %}">{{ item.name|default:"多人試煉" }}</a> ·
+            {% include 'chess/partials/trial_created_at.html' with trial=item %}
+            · 公布於 <time datetime="{{ item.reveal_at|date:'c' }}">{{ item.reveal_at|date:"Y/m/d H:i" }}</time>
+          </li>
         {% endfor %}
       </ul>
+      {% if not challenges and not group_history %}
+        <p class="explanation">{% if date_filter.date.value %}沒有符合日期的試煉。{% else %}目前沒有試煉紀錄。{% endif %}</p>
+      {% endif %}
     </section>
-  {% endif %}
 {% endblock %}

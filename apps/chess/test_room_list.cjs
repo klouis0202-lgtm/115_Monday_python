@@ -44,3 +44,42 @@ test('a delayed group room response cannot replace the current page', async () =
   assert.deepEqual(items.children.map(item => item.children[0].textContent), ['Current room']);
   assert.equal(elements.get('[data-page-label]').textContent, '第 2 / 2 頁');
 });
+
+// spectra-scenario: room-group-deletion / Cancel deletion
+test('canceling room deletion closes the dialog without submitting a POST', async () => {
+  const elements = new Map();
+  function querySelector(selector) {
+    if (!elements.has(selector)) {
+      elements.set(selector, {listeners: {}, addEventListener(event, callback) { this.listeners[event] = callback; }});
+    }
+    return elements.get(selector);
+  }
+  const dialog = Object.assign(querySelector('[data-delete-dialog]'), {
+    querySelector,
+    showModal() { this.open = true; },
+    close() { this.open = false; this.listeners.close(); },
+  });
+  const select = Object.assign(querySelector('select'), {
+    replaceChildren() { this.selectedOptions = []; },
+    append(option) { this.selectedOptions.push(option); this.value = option.value; },
+  });
+  const requests = [];
+  runInNewContext(readFileSync(join(__dirname, 'static/chess/js/room_delete.js'), 'utf8'), {
+    URL,
+    location: {href: 'https://example.com/chess/rooms/'},
+    document: {
+      querySelector: () => ({dataset: {roomOptions: '/rooms/'}, querySelector}),
+      createElement: () => ({}),
+    },
+    fetch: async (url, options) => {
+      requests.push(options.method || 'GET');
+      return {ok: true, json: async () => ({items: [{id: 1, name: 'Main room'}], total_pages: 1})};
+    },
+  });
+  await querySelector('[data-delete-room]').listeners.click();
+  assert.equal(dialog.open, true);
+  assert.equal(select.value, 1);
+  querySelector('[data-cancel]').listeners.click();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(requests, ['GET']);
+});

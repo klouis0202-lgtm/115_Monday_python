@@ -44,11 +44,22 @@
   });
 </script>
 </div>
-<h2 class="mt-10 text-xl font-bold">西洋棋對局</h2><form method="get" action="{% url 'chess:room-detail' room.id %}" class="mt-4 flex gap-3"><label for="game-search" class="sr-only">搜尋對局名稱或代碼</label><input id="game-search" type="search" name="q" value="{{ keyword }}" placeholder="搜尋對局名稱或代碼" class="min-w-0 flex-1"><button class="theme-primary rounded-xl px-5" type="submit">搜尋</button></form>
+<h2 class="mt-10 text-xl font-bold">西洋棋對局</h2>
+<form method="get" action="{% url 'chess:room-detail' room.id %}" class="mt-4 flex flex-wrap items-end gap-3">
+  <div class="min-w-0 flex-1">
+    <label for="game-search" class="sr-only">搜尋對局名稱或代碼</label>
+    <input id="game-search" type="search" name="q" value="{{ keyword }}" placeholder="搜尋對局名稱或代碼" class="w-full">
+  </div>
+  <div>
+    {% include 'chess/partials/date_filter_field.html' with date_label='對局日期' %}
+  </div>
+  <button class="theme-primary rounded-xl px-5 py-2" type="submit">搜尋</button>
+</form>
 <div class="mt-4 space-y-4">{% for game in games %}
 <article class="rounded-2xl border theme-border p-5">
 <div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-bold">{{ game.name }}</h3><span class="rounded-full theme-badge px-3 py-1 text-sm">{{ game.get_status_display }}</span></div>
-<p class="mt-2 text-sm theme-muted">代碼：{{ game.code }} · {{ game.date|date:"Y/m/d" }}</p>
+<p class="mt-2 text-sm theme-muted">代碼：{{ game.code }} · 對局日期 {{ game.date|date:"Y/m/d" }}</p>
+<p class="text-sm theme-muted">建立於 <time datetime="{{ game.created_at|date:'c' }}">{{ game.created_at|date:"Y/m/d H:i" }}</time></p>
 {% if game.status == 'legacy' %}
 <p class="mt-3 text-sm theme-muted">這筆舊紀錄保留原日期與房間關聯，未包含西洋棋局面或走法。請建立新對局開始記錄。</p>
 {% else %}
@@ -56,6 +67,7 @@
 <a href="{% url 'chess:game-detail' game.id %}" class="mt-4 inline-flex rounded-full theme-primary px-5 py-2 font-bold text-white">進入對局 →</a>
 <details class="mt-3"><summary class="cursor-pointer text-sm theme-accent">查看局面資料（FEN）</summary><p class="mt-2 break-all rounded-lg theme-inset p-3 font-mono text-xs">{{ game.current_fen }}</p></details>
 {% endif %}
+<a href="{% url 'chess:game-delete' game.pk %}" class="mt-3 inline-flex rounded-full border theme-border px-4 py-2 text-sm font-semibold">刪除棋局</a>
 </article>{% empty %}<p class="rounded-2xl border border-dashed theme-border p-6 theme-muted">沒有符合條件的對局。請調整搜尋條件，或在上方建立對局。</p>{% endfor %}</div>
 </section></main>
 {% endblock %}

@@ -9,10 +9,13 @@
 <p class="kicker">{{ share.group.name }} · 共享棋譜</p><h1>{{ game.name }}</h1><p class="sub">{{ sharer_name }} 分享</p>
 {% endblock %}
 {% block replay_analysis %}
-<aside class="panel" aria-label="賽後分析">
-  {% url 'chess:group-game-review' share.group_id share.pk as shared_review_url %}
-  {% include 'chess/partials/game_review.html' with shared_review_url=shared_review_url %}
-</aside>
+<div class="aside">
+  {{ block.super }}
+  <aside class="panel" aria-label="賽後分析">
+    {% url 'chess:group-game-review' share.group_id share.pk as shared_review_url %}
+    {% include 'chess/partials/game_review.html' with shared_review_url=shared_review_url %}
+  </aside>
+</div>
 {% endblock %}
 {% block replay_scripts %}
 <script src="{% versioned_chess_asset 'chess/js/game_review.js' 'cdc099e0916e' %}" defer></script>

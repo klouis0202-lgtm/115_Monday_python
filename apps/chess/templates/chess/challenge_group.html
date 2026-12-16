@@ -9,18 +9,25 @@
   <div class="layout">
     <section class="panel">
       <h2>群組場次</h2>
+      <form method="get">
+        {% include 'chess/partials/date_filter_field.html' with date_label='建立日期' %}
+        <button type="submit" class="outline">搜尋</button>
+      </form>
       {% if challenges %}
         <ul>
           {% for item in challenges %}
             <li>
-              <a href="{% url 'chess:challenge-play' item.public_id %}">
-                {{ item.name }} · {{ item.reveal_at|timezone:"Asia/Taipei"|date:"m/d H:i" }} 台北時間
-              </a>
+              <a href="{% url 'chess:challenge-play' item.public_id %}">{{ item.name }}</a> ·
+              {% include 'chess/partials/trial_created_at.html' with trial=item %}
+              · 公布於 {{ item.reveal_at|timezone:"Asia/Taipei"|date:"Y/m/d H:i" }}（台北）
+              {% if item.host_id == request.user.pk %}
+                <a class="outline" href="{% url 'chess:challenge-delete' item.public_id %}">刪除試煉</a>
+              {% endif %}
             </li>
           {% endfor %}
         </ul>
       {% else %}
-        <p class="explanation">這個群組還沒有試煉場次。</p>
+        <p class="explanation">{% if date_filter.date.value %}沒有符合日期的試煉。{% else %}這個群組還沒有試煉場次。{% endif %}</p>
       {% endif %}
     </section>
     <section class="panel">

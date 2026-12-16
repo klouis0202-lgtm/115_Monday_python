@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
@@ -25,17 +26,18 @@ def review_response(game, review=None, empty_state="idle"):
 @login_required
 @require_http_methods(["GET", "POST"])
 def game_review(request, game_id):
-    game = get_object_or_404(Game, pk=game_id, room__owner=request.user)
-    if not is_review_eligible(game):
-        raise Http404
-    fingerprint = review_fingerprint(game)
-    if request.method == "POST":
+    posting = request.method == "POST"
+    games = Game.objects.visible().filter(pk=game_id, room__owner=request.user)
+    with transaction.atomic():
+        game = get_object_or_404(games.select_for_update() if posting else games)
+        if not is_review_eligible(game):
+            raise Http404
+        fingerprint = review_fingerprint(game)
+        if not posting:
+            return review_response(game, get_review(game, fingerprint))
         review, attempt = queue_review(game, fingerprint)
-        if attempt is not None and not dispatch_review(review.pk, attempt):
-            review = get_review(game, fingerprint)
-    else:
+    if attempt is not None and not dispatch_review(review.pk, attempt):
         review = get_review(game, fingerprint)
-
     return review_response(game, review)
 
 

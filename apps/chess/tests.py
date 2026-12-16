@@ -65,15 +65,21 @@ class DeletionTests(TestCase):
         self.room = Room.objects.create(name='Room', code='delete', owner=self.owner, group=self.group)
         self.game = Game.objects.create(room=self.room)
 
-    def test_safe_methods_ownership_and_cascade(self):
+    # spectra-scenario: room-group-deletion / Confirm a room deletion
+    def test_safe_methods_ownership_and_room_access_revocation(self):
         url = reverse('chess:room-delete', args=[self.room.pk])
         self.client.force_login(self.other)
         self.assertEqual(self.client.post(url).status_code, 404)
         self.client.force_login(self.owner)
         self.assertEqual(self.client.get(url).status_code, 405)
-        self.assertEqual(self.client.post(url).status_code, 200)
-        self.assertFalse(Game.objects.filter(pk=self.game.pk).exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertTrue(Game.objects.filter(pk=self.game.pk).exists())
+        self.room.refresh_from_db()
+        self.assertIsNotNone(self.room.access_revoked_at)
+        self.assertEqual(self.client.get(reverse("chess:room-detail", args=[self.room.pk])).status_code, 404)
 
+    # spectra-scenario: room-group-deletion / Confirm a group deletion
     def test_group_deletion_keeps_rooms(self):
         url = reverse('chess:group-delete', args=[self.group.pk])
         self.client.force_login(self.other)
@@ -126,7 +132,8 @@ class DeletionTests(TestCase):
         url = reverse("chess:group-room-delete", args=[self.group.pk, self.room.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
         self.assertEqual(self.client.post(url).status_code, 200)
-        self.assertFalse(Game.objects.filter(pk=self.game.pk).exists())
+        self.assertTrue(Game.objects.filter(pk=self.game.pk).exists())
+        self.assertFalse(Game.objects.visible().filter(pk=self.game.pk).exists())
         self.assertEqual(self.client.post(reverse("chess:room-delete", args=[personal.pk])).status_code, 200)
 
 

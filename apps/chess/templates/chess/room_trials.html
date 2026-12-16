@@ -10,13 +10,19 @@
       <h2 class="text-xl font-bold">神諭試煉</h2>
       <a href="{% url 'chess:room-trial-create' room.pk %}" class="rounded-full theme-primary px-5 py-3 font-bold text-white">新增試煉</a>
     </div>
+    <form method="get" class="mt-4 flex flex-wrap items-end gap-3">
+      <div>{% include 'chess/partials/date_filter_field.html' with date_label='建立日期' %}</div>
+      <button type="submit" class="theme-primary rounded-xl px-5 py-2">搜尋</button>
+    </form>
     <ul class="mt-5 space-y-3">
       {% for trial in trials %}
         <li class="rounded-2xl border theme-border p-4">
-          <a class="font-semibold theme-accent" href="{% url 'chess:challenge-play' trial.public_id %}">試煉 · {{ trial.created_at|date:"Y/m/d H:i" }} →</a>
+          <a class="font-semibold theme-accent" href="{% url 'chess:challenge-play' trial.public_id %}">進入試煉 →</a>
+          <p class="text-sm theme-muted">{% include 'chess/partials/trial_created_at.html' %}</p>
+          <a class="mt-2 inline-block rounded-full border theme-border px-4 py-2 text-sm" href="{% url 'chess:challenge-delete' trial.public_id %}">刪除試煉</a>
         </li>
       {% empty %}
-        <li class="rounded-2xl border border-dashed theme-border p-5 theme-muted">這個房間還沒有試煉紀錄。</li>
+        <li class="rounded-2xl border border-dashed theme-border p-5 theme-muted">{% if date_filter.date.value %}沒有符合日期的試煉。{% else %}這個房間還沒有試煉紀錄。{% endif %}</li>
       {% endfor %}
     </ul>
   </section>

@@ -7,46 +7,58 @@ Let users delete their own rooms and groups with clear confirmation and conseque
 ## Requirements
 
 ### Requirement: Users can select and confirm deletion
-The system SHALL provide delete-room and delete-group controls next to the create-room action on both room-list surfaces. Each control SHALL allow selection of one owned target; the current group SHALL be preselected on its detail page. Controls SHALL have a white background and turn red on pointer hover. Before deletion the system SHALL display the selected name and its consequences and request confirmation; cancellation SHALL leave data unchanged.
+
+The system SHALL provide delete-room and delete-group controls next to the create-room action on both room-list surfaces. Each control SHALL allow selection of one owned target. The current group SHALL be preselected on its detail page. Controls SHALL have a white background and turn red on pointer hover. Before deletion the system SHALL display the selected name and its consequences and request confirmation. Cancellation SHALL leave data unchanged.
 
 #### Scenario: Cancel deletion
+
 - **WHEN** the user cancels the confirmation for a selected target
 - **THEN** no deletion request is sent and the target remains available
 
 #### Scenario: Confirm a room deletion
+
 - **WHEN** the user confirms deletion of an owned room
-- **THEN** the room and its games are deleted and the room list refreshes
+- **THEN** the room list refreshes without the room, which is excluded from both private and group lists and room search
+- **AND** the room, its games, game analysis, and room trials remain stored
+- **AND** the deleted room and its contents are unavailable through player-facing lists and direct URLs, including shared games and room trial history
 
 #### Scenario: Confirm a group deletion
+
 - **WHEN** the user confirms deletion of an owned group
-- **THEN** the group is deleted and its rooms remain with no group; if viewing that group, the user returns to the group list
+- **THEN** the group is deleted and its rooms remain with no group
+- **AND** if viewing that group, the user returns to the group list
 
 
 <!-- @trace
-source: ajax-room-lists-and-deletion
-updated: 2026-11-23
+source: shared-replay-events-and-game-visibility
+updated: 2026-12-16
 code:
-  - apps/chess/templates/chess/group_detail.html
-  - staticfiles/chess/js/room_list.js
-  - pyproject.toml
-  - apps/chess/views.py
-  - staticfiles/chess/js/room_delete.js
-  - uv.lock
-  - apps/chess/tests.py
-  - staticfiles/chess/js/room_delete.9675b1326159.js.gz
-  - apps/chess/static/chess/js/room_list.js
-  - apps/chess/templates/chess/partials/room_list_content.html
-  - staticfiles/chess/js/room_list.f6295a1674f9.js
-  - apps/chess/templates/chess/partials/delete_controls.html
-  - staticfiles/chess/js/room_delete.9675b1326159.js
-  - staticfiles/chess/js/room_list.js.gz
+  - apps/chess/challenge_views.py
+  - apps/chess/forms.py
+  - apps/chess/gameplay.py
+  - apps/chess/group_share_views.py
+  - apps/chess/migrations/0028_revoke_record_access.py
+  - apps/chess/models.py
+  - apps/chess/replay_views.py
+  - apps/chess/review_views.py
   - apps/chess/static/chess/js/room_delete.js
+  - apps/chess/templates/chess/challenge_group.html
+  - apps/chess/templates/chess/challenge_home.html
+  - apps/chess/templates/chess/confirm_record_delete.html
+  - apps/chess/templates/chess/group_game_replay.html
+  - apps/chess/templates/chess/group_shared_games.html
+  - apps/chess/templates/chess/partials/date_filter_field.html
+  - apps/chess/templates/chess/partials/trial_created_at.html
+  - apps/chess/templates/chess/room_detail.html
+  - apps/chess/templates/chess/room_trials.html
+  - apps/chess/tests.py
   - apps/chess/urls.py
-  - staticfiles/chess/js/room_delete.js.gz
-  - apps/chess/templates/chess/room_list.html
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/room_list.f6295a1674f9.js.gz
-  - test-api.py
+  - apps/chess/views.py
+tests:
+  - apps/chess/test_group_game_replay.cjs
+  - apps/chess/test_group_shared_games.py
+  - apps/chess/test_record_access.py
+  - apps/chess/test_room_list.cjs
 -->
 
 ---

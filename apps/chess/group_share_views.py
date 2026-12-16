@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.accounts.display_names import public_display_name
 
+from .forms import RecordDateFilter
 from .group_membership import groups_for_player
 from .models import Game, GroupGameShare, RoomGroup
 from .replay_views import replay_context
@@ -19,6 +20,7 @@ def active_group_shares(user, group_id):
     return GroupGameShare.objects.filter(
         group_id=group_id,
         group__in=groups_for_player(user),
+        game__in=Game.objects.visible(),
         game__status=Game.Status.FINISHED,
         game__room__owner_id=F("sharer_id"),
     )
@@ -48,7 +50,7 @@ def share_group_game(request, game_id):
         raise Http404
     group = lock_share_group(request.user, group_id)
     game = get_object_or_404(
-        Game.objects.select_for_update(of=("self",)),
+        Game.objects.visible().select_for_update(),
         pk=game_id, room__owner=request.user, status=Game.Status.FINISHED,
     )
     share, _ = GroupGameShare.objects.get_or_create(group=group, game=game, defaults={"sharer": request.user})
@@ -60,12 +62,15 @@ def share_group_game(request, game_id):
 @require_safe
 def group_shared_games(request, group_id):
     group = get_object_or_404(groups_for_player(request.user), pk=group_id)
+    date_filter = RecordDateFilter(request.GET)
     shares = active_group_shares(request.user, group_id).select_related(
         "game", "sharer", "sharer__profile",
     ).defer("game__moves").order_by("-created_at", "-pk")
-    page = Paginator(shares, 10).get_page(request.GET.get("page"))
+    page = Paginator(date_filter.apply(shares, "game__date"), 10).get_page(request.GET.get("page"))
     entries = [(share, public_display_name(share.sharer)) for share in page]
-    return render(request, "chess/group_shared_games.html", {"group": group, "page": page, "entries": entries})
+    return render(request, "chess/group_shared_games.html", {
+        "group": group, "page": page, "entries": entries, "date_filter": date_filter,
+    })
 
 
 @login_required
@@ -86,6 +91,6 @@ def group_game_replay(request, group_id, share_id):
     context = {
         "share": share, "game": share.game,
         "sharer_name": public_display_name(share.sharer),
-        **replay_context(share.game),
+        **replay_context(share.game, include_summary=True),
     }
     return render(request, "chess/group_game_replay.html", context)

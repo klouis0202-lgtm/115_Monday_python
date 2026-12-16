@@ -1,13 +1,13 @@
 from django.urls import path
 from .views import RoomGroupListView, RoomGroupDetailView, RoomGroupCreateView, GameDetailView, GameCreateView, RoomCreateView, RoomDetailView, RoomListView
-from .views import room_list_data, delete_room, delete_group, group_options, review_group_application, group_member_remove
+from .views import room_list_data, delete_game, delete_room, delete_group, group_options, review_group_application, group_member_remove
 
 from .gameplay import computer_move, engine_analysis, engine_lease, engine_start, game_claim_draw, game_move
 from .review_views import game_review, group_game_review
 from .replay_views import game_replay
 from .group_share_views import group_game_replay, group_shared_games, share_group_game, withdraw_group_game
 from .challenge_views import (
-    challenge_answer, challenge_group, challenge_history, challenge_home, challenge_play, challenge_start,
+    challenge_answer, challenge_delete, challenge_group, challenge_history, challenge_home, challenge_play, challenge_start,
     room_trial_create, room_trials,
 )
 
@@ -18,6 +18,7 @@ urlpatterns = [
     path("group/<int:group_id>/challenges/", challenge_group, name="challenge-group"),
     path("challenges/<uuid:challenge_id>/", challenge_play, name="challenge-play"),
     path("challenges/<uuid:challenge_id>/history/", challenge_history, name="challenge-history"),
+    path("challenges/<uuid:challenge_id>/delete/", challenge_delete, name="challenge-delete"),
     path("challenges/<uuid:challenge_id>/questions/<int:number>/answer/", challenge_answer, name="challenge-answer"),
     path('api/rooms/', room_list_data, name='room-list-data'),
     path('api/groups/', group_options, name='group-options'),
@@ -46,6 +47,7 @@ urlpatterns = [
     path("games/<int:game_id>/review/", game_review, name="game-review"),
     path("games/<int:game_id>/replay/", game_replay, name="game-replay"),
     path("games/<int:game_id>/share/", share_group_game, name="game-share"),
+    path("games/<int:game_id>/delete/", delete_game, name="game-delete"),
     path("games/<int:game_id>/", GameDetailView.as_view(), name="game-detail"),
     path("rooms/", RoomListView.as_view(), name="room-list"),
     path("rooms/create/", RoomCreateView.as_view(), name="room-create"),

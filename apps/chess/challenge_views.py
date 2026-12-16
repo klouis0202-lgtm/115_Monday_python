@@ -1,4 +1,6 @@
 """Authenticated browser entry points for anonymous challenge positions."""
+from zoneinfo import ZoneInfo
+
 import chess
 from django import forms
 from django.contrib.auth import get_user_model
@@ -6,8 +8,10 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import HttpResponseNotFound, JsonResponse
+from django.db.models.functions import TruncDate
+from django.http import Http404, HttpResponseNotFound, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -17,6 +21,7 @@ from redis.exceptions import RedisError
 from .board import board_context
 from .challenge_results import answer_result, leaderboard, question_board
 from .challenge_sessions import QUESTION_COUNT, open_challenge
+from .forms import RecordDateFilter
 from .group_membership import groups_for_player
 from .models import Challenge, ChallengeAnswer, Room, RoomGroup
 from .tasks import process_chess_challenges
@@ -31,12 +36,25 @@ def wake_challenge_worker():
         pass
 
 
-def home_context(player):
+def visible_trials():
+    return Challenge.objects.filter(room__access_revoked_at__isnull=True)
+
+
+def filter_trial_date(trials, date_filter):
+    return date_filter.apply(trials.alias(creation_date=TruncDate("created_at", tzinfo=ZoneInfo("Asia/Taipei"))),
+                             "creation_date")
+
+
+def home_context(player, params=None):
+    date_filter = RecordDateFilter(params)
+    challenges = visible_trials().filter(host=player, reveal_at__isnull=True).order_by("-created_at")
+    group_history = visible_trials().filter(
+        reveal_at__lte=timezone.now(), questions__answers__player=player,
+    ).distinct().order_by("-reveal_at")
     return {
-        "challenges": Challenge.objects.filter(host=player, reveal_at__isnull=True).order_by("-created_at")[:50],
-        "group_history": Challenge.objects.filter(
-            reveal_at__lte=timezone.now(), questions__answers__player=player,
-        ).distinct().order_by("-reveal_at")[:50],
+        "date_filter": date_filter,
+        "challenges": filter_trial_date(challenges, date_filter)[:50],
+        "group_history": filter_trial_date(group_history, date_filter)[:50],
     }
 
 
@@ -44,7 +62,7 @@ def home_context(player):
 @login_required
 @require_safe
 def challenge_home(request):
-    return render(request, "chess/challenge_home.html", home_context(request.user))
+    return render(request, "chess/challenge_home.html", home_context(request.user, request.GET))
 
 
 def solo_trial_for(host, *, room=None):
@@ -71,11 +89,14 @@ def challenge_start(request):
 @login_required
 @require_safe
 def room_trials(request, room_id):
-    room = Room.objects.filter(pk=room_id, owner=request.user).first()
+    room = Room.objects.visible().filter(pk=room_id, owner=request.user).first()
     if room is None:
         return HttpResponseNotFound()
     trials = room.trials.filter(host=request.user).order_by("-created_at")
-    return render(request, "chess/room_trials.html", {"room": room, "trials": trials})
+    date_filter = RecordDateFilter(request.GET)
+    return render(request, "chess/room_trials.html", {
+        "room": room, "trials": filter_trial_date(trials, date_filter), "date_filter": date_filter,
+    })
 
 
 @never_cache
@@ -83,7 +104,7 @@ def room_trials(request, room_id):
 @require_http_methods(["GET", "HEAD", "POST"])
 def room_trial_create(request, room_id):
     with transaction.atomic():
-        rooms = Room.objects.filter(pk=room_id, owner=request.user)
+        rooms = Room.objects.visible().filter(pk=room_id, owner=request.user)
         if request.method == "POST":
             rooms = rooms.select_for_update()
         room = rooms.first()
@@ -146,14 +167,17 @@ def challenge_group(request, group_id):
                 preparing, status = True, 503
         if preparing:
             transaction.on_commit(wake_challenge_worker)
+        date_filter = RecordDateFilter(request.GET)
+        challenges = visible_trials().filter(group=group).order_by("-created_at")
         return render(request, "chess/challenge_group.html", {
             "group": group, "form": form, "preparing": preparing,
-            "challenges": Challenge.objects.filter(group=group).order_by("-created_at")[:50],
+            "date_filter": date_filter,
+            "challenges": filter_trial_date(challenges, date_filter)[:50],
         }, status=status)
 
 
 def match_for_player(player, challenge_id, *, lock=False):
-    matches = Challenge.objects.filter(public_id=challenge_id)
+    matches = visible_trials().filter(public_id=challenge_id)
     challenge = matches.first()
     if challenge is None:
         return None
@@ -163,7 +187,9 @@ def match_for_player(player, challenge_id, *, lock=False):
     elif group_for_player(player, challenge.group_id, lock=lock) is None:
         return None
     if lock:
-        return matches.select_for_update().first()
+        if challenge.room_id and not Room.objects.visible().select_for_update().filter(pk=challenge.room_id).exists():
+            return None
+        return matches.select_for_update(of=("self",)).first()
     return challenge
 
 
@@ -181,12 +207,38 @@ def challenge_play(request, challenge_id):
 @login_required
 @require_safe
 def challenge_history(request, challenge_id):
-    challenge = Challenge.objects.filter(
+    challenge = visible_trials().filter(
         public_id=challenge_id, reveal_at__lte=timezone.now(), questions__answers__player=request.user,
     ).first()
     if challenge is None:
         return HttpResponseNotFound()
     return render_challenge(request, challenge, private_history=True)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def challenge_delete(request, challenge_id):
+    posting = request.method == "POST"
+    with transaction.atomic():
+        challenge = match_for_player(request.user, challenge_id, lock=posting)
+        if challenge is None or challenge.host_id != request.user.pk:
+            raise Http404
+        if challenge.room_id:
+            back_url = reverse("chess:room-trials", args=[challenge.room_id])
+        elif challenge.group_id:
+            back_url = reverse("chess:challenge-group", args=[challenge.group_id])
+        else:
+            back_url = reverse("chess:challenge-home")
+        if posting:
+            challenge.delete()
+            return redirect(back_url)
+    return render(request, "chess/confirm_record_delete.html", {
+        "title": "刪除神諭試煉",
+        "record_name": challenge.name or f"個人試煉 · {timezone.localtime(challenge.created_at):%Y/%m/%d %H:%M}",
+        "consequence": "這場試煉的題目、作答和分數都會永久刪除。",
+        "back_url": back_url,
+    })
 
 
 def render_challenge(request, challenge, *, private_history=False):

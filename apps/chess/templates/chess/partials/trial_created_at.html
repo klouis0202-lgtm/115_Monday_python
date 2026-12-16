@@ -1,0 +1,4 @@
+{% load tz %}
+{% with created=trial.created_at|timezone:"Asia/Taipei" %}
+  <time datetime="{{ created|date:'c' }}">建立於 {{ created|date:'Y/m/d H:i' }}（台北）</time>
+{% endwith %}

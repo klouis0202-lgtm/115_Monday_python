@@ -73,7 +73,7 @@ def replay_context(game, orientation=Game.Color.WHITE, *, include_summary=False,
 @require_safe
 def game_replay(request, game_id):
     game = get_object_or_404(
-        Game, pk=game_id, room__owner=request.user,
+        Game.objects.visible(), pk=game_id, room__owner=request.user,
         status__in=(Game.Status.FINISHED, Game.Status.LEGACY),
     )
     try:

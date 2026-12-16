@@ -83,7 +83,13 @@ class GroupApplication(models.Model):
         ]
 
 
+class RoomQuerySet(models.QuerySet):
+    def visible(self):
+        return self.filter(access_revoked_at__isnull=True)
+
+
 class Room(models.Model):
+    objects = RoomQuerySet.as_manager()
     group = models.ForeignKey(RoomGroup, null=True, blank=True, on_delete=models.SET_NULL, related_name="rooms", verbose_name="所屬群組")
     special_rules = models.ManyToManyField(SpecialRule, blank=True, related_name="rooms", verbose_name="特殊規則", help_text="可複選，也可以全部不選。")
     name = models.CharField(max_length=100, verbose_name="房間名稱")
@@ -93,6 +99,7 @@ class Room(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                               related_name="owned_rooms", verbose_name="建立者")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
+    access_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "分析房間"
@@ -107,7 +114,13 @@ def new_game_code():
     return uuid.uuid4().hex[:16]
 
 
+class GameQuerySet(models.QuerySet):
+    def visible(self):
+        return self.filter(access_revoked_at__isnull=True, room__access_revoked_at__isnull=True)
+
+
 class Game(models.Model):
+    objects = GameQuerySet.as_manager()
     name = models.CharField(max_length=100, default="未命名對局", verbose_name="對局名稱")
     code = models.SlugField(max_length=32, unique=True, default=new_game_code, verbose_name="對局代碼")
     class Color(models.TextChoices):
@@ -147,6 +160,7 @@ class Game(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ONGOING, verbose_name="對局狀態")
     result = models.CharField(max_length=7, choices=Result.choices, default=Result.UNFINISHED, verbose_name="對局結果")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
+    access_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "西洋棋對局"

@@ -10,13 +10,15 @@ from django.core.cache import cache
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 from redis.exceptions import RedisError
 
 from apps.accounts.display_names import public_display_name
 
-from .forms import GameForm, GroupJoinForm, RoomForm, RoomGroupForm
+from .forms import GameForm, GroupJoinForm, RecordDateFilter, RoomForm, RoomGroupForm
 from .group_membership import (
     JoinResult, allow_group_application, decide_group_application, groups_for_player, remove_group_member,
     submit_group_application,
@@ -33,7 +35,7 @@ logger = logging.getLogger(__name__)
 def room_list_data(request, group_id=None):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
-    rooms = Room.objects.filter(owner=request.user).select_related('owner', 'owner__profile', 'group')
+    rooms = Room.objects.visible().filter(owner=request.user).select_related('owner', 'owner__profile', 'group')
     query = request.GET.get('q', '').strip() if group_id is None else ''
     if group_id is not None:
         group = get_object_or_404(groups_for_player(request.user), pk=group_id)
@@ -67,11 +69,13 @@ def delete_room(request, room_id, group_id=None):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'authentication_required'}, status=401)
     with transaction.atomic():
-        rooms = Room.objects.filter(owner=request.user)
+        rooms = Room.objects.visible().filter(owner=request.user)
         if group_id is not None:
             group = get_object_or_404(RoomGroup.objects.select_for_update(), pk=group_id, owner=request.user)
             rooms = rooms.filter(group=group)
-        get_object_or_404(rooms, pk=room_id).delete()
+        room = get_object_or_404(rooms.select_for_update(), pk=room_id)
+        room.access_revoked_at = timezone.now()
+        room.save(update_fields=["access_revoked_at"])
         transaction.on_commit(lambda: invalidate_room_lists(request.user.pk))
     return JsonResponse({'ok': True})
 
@@ -147,27 +151,33 @@ class RoomListView(LoginRequiredMixin, View):
 
 class RoomDetailView(LoginRequiredMixin, View):
     def get(self, request, room_id):
-        room = get_object_or_404(Room.objects.select_related("owner", "owner__profile", "group"), pk=room_id, owner=request.user)
+        room = get_object_or_404(
+            Room.objects.visible().select_related("owner", "owner__profile", "group"), pk=room_id, owner=request.user,
+        )
         keyword = request.GET.get("q", "").strip()
-        games = room.games.all()
+        date_filter = RecordDateFilter(request.GET)
+        games = room.games.visible()
         if keyword:
             games = games.filter(Q(name__icontains=keyword) | Q(code__icontains=keyword))
         return render(request, "chess/room_detail.html", {
             "room": room,
             "owner_name": public_display_name(room.owner),
             "game_form": GameForm(),
-            "games": games,
+            "games": date_filter.apply(games, "date"),
             "keyword": keyword,
+            "date_filter": date_filter,
         })
 
 
 class GameCreateView(LoginRequiredMixin, View):
     def post(self, request, room_id):
-        room = get_object_or_404(Room, pk=room_id, owner=request.user)
+        rooms = Room.objects.visible().filter(pk=room_id, owner=request.user)
+        room = get_object_or_404(rooms)
         form = GameForm(request.POST)
         if form.is_valid():
             try:
                 with transaction.atomic():
+                    get_object_or_404(rooms.select_for_update())
                     game = form.save(commit=False)
                     game.room = room
                     game.save()
@@ -180,13 +190,14 @@ class GameCreateView(LoginRequiredMixin, View):
             "room": room,
             "owner_name": public_display_name(request.user),
             "game_form": form,
-            "games": room.games.all(),
+            "games": room.games.visible(),
+            "date_filter": RecordDateFilter(),
         }, status=400)
 
 
 class GameDetailView(LoginRequiredMixin, View):
     def get(self, request, game_id):
-        game = get_object_or_404(Game.objects.select_related("room", "room__owner"),
+        game = get_object_or_404(Game.objects.visible().select_related("room", "room__owner"),
                                  pk=game_id, room__owner=request.user)
         if game.status == Game.Status.LEGACY:
             messages.info(request, "這筆舊資料沒有西洋棋局面，請建立新對局。")
@@ -201,6 +212,28 @@ class GameDetailView(LoginRequiredMixin, View):
         if game.status == Game.Status.FINISHED:
             context["share_groups"] = groups_for_player(request.user)
         return render(request, "chess/game_detail.html", context)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def delete_game(request, game_id):
+    games = Game.objects.filter(pk=game_id, room__owner=request.user, room__access_revoked_at__isnull=True)
+    if request.method == "POST":
+        with transaction.atomic():
+            game = get_object_or_404(games.select_for_update())
+            if game.access_revoked_at is None:
+                game.access_revoked_at = timezone.now()
+                game.save(update_fields=["access_revoked_at"])
+        return redirect("chess:room-detail", room_id=game.room_id)
+
+    game = get_object_or_404(games.visible())
+    return render(request, "chess/confirm_record_delete.html", {
+        "title": "刪除棋局",
+        "record_name": game.name,
+        "consequence": "刪除後，這場棋局將從清單及搜尋結果移除，對局與群組分享連結也會失效。",
+        "back_url": reverse("chess:room-detail", args=[game.room_id]),
+    })
 
 
 class RoomGroupCreateView(LoginRequiredMixin, View):
@@ -240,7 +273,7 @@ class RoomGroupListView(LoginRequiredMixin, View):
     def render_groups(self, request, join_form, status=200):
         keyword = request.GET.get("q", "").strip()
         groups = groups_for_player(request.user).annotate(
-            room_count=Count("rooms", filter=Q(rooms__owner=request.user)),
+            room_count=Count("rooms", filter=Q(rooms__owner=request.user, rooms__access_revoked_at__isnull=True)),
         )
         if keyword:
             groups = groups.filter(name__icontains=keyword)

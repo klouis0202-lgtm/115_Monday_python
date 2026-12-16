@@ -1,0 +1,16 @@
+{% extends 'core/workspace_base.html' %}
+{% block title %}{{ title }}｜ChessOracle{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-xl px-6 py-12">
+  <section class="rounded-3xl border theme-border theme-surface p-6 sm:p-10" aria-labelledby="confirmation-title">
+    <h1 id="confirmation-title" class="text-2xl font-bold">{{ title }}</h1>
+    <p class="mt-4 break-words font-semibold">確定刪除「{{ record_name }}」？</p>
+    <p class="mt-2 theme-muted">{{ consequence }}</p>
+    <form method="post" class="mt-6 flex flex-wrap gap-3">
+      {% csrf_token %}
+      <a href="{{ back_url }}" class="rounded-full border theme-border px-5 py-2 font-semibold">取消</a>
+      <button type="submit" class="rounded-full border border-red-600 bg-red-700 px-5 py-2 font-semibold text-white hover:bg-red-800">確認刪除</button>
+    </form>
+  </section>
+</main>
+{% endblock %}
