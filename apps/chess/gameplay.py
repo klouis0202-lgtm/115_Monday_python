@@ -261,8 +261,11 @@ def engine_analysis(request, game_id):
     if game.mode == Game.Mode.COMPUTER and not player_to_move(game, board):
         return JsonResponse({'error': 'wrong_turn'}, status=409)
 
+    both_sides = game.mode == Game.Mode.BOTH
+    candidate_count = min(3, board.legal_moves.count()) if both_sides else 1
+    options = {'multipv': candidate_count} if both_sides else {}
     try:
-        info = manager.analyse(token, board, settings.STOCKFISH_ANALYSIS_SECONDS)
+        info = manager.analyse(token, board, settings.STOCKFISH_ANALYSIS_SECONDS, **options)
     except EngineError as exc:
         return engine_error_response(exc)
 
@@ -271,19 +274,31 @@ def engine_analysis(request, game_id):
         current_fen=expected_fen, history_fen=game.history_fen, moves=game.moves, status=Game.Status.ONGOING,
     ).exists():
         return JsonResponse({'error': 'stale_position'}, status=409)
-    variation = info.get('pv')
-    evaluation = info.get('score')
-    if not variation or variation[0] not in board.legal_moves or evaluation is None:
+    lines = info if both_sides else [info]
+    if len(lines) != candidate_count:
         return JsonResponse({'error': 'analysis_unavailable'}, status=503)
 
-    move = variation[0]
-    score = evaluation.white()
-    mate = score.mate()
-    if mate == 0:
-        return JsonResponse({'error': 'analysis_unavailable'}, status=503)
-    scoring = {'mate': mate} if mate is not None else {'centipawn': score.score()}
-    san = board.san(move)
-    return JsonResponse({
-        'fen': expected_fen, 'san': san, 'uci': move.uci(),
-        'move_description': describe_move(board, move, san),
-    } | scoring)
+    candidates = []
+    seen = set()
+    for line in lines:
+        variation = line.get('pv')
+        evaluation = line.get('score')
+        if not variation or variation[0] not in board.legal_moves or evaluation is None:
+            return JsonResponse({'error': 'analysis_unavailable'}, status=503)
+        move = variation[0]
+        score = evaluation.white()
+        mate = score.mate()
+        if move in seen or mate == 0:
+            return JsonResponse({'error': 'analysis_unavailable'}, status=503)
+        seen.add(move)
+        scoring = {'mate': mate} if mate is not None else {'centipawn': score.score()}
+        candidates.append({'san': board.san(move), 'uci': move.uci()} | scoring)
+
+    best = candidates[0]
+    result = {
+        'fen': expected_fen,
+        'move_description': describe_move(board, lines[0]['pv'][0], best['san']),
+    } | best
+    if both_sides:
+        result['candidates'] = candidates
+    return JsonResponse(result)

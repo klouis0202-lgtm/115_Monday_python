@@ -78,6 +78,15 @@ class EngineAnalysisTest(SimpleTestCase):
             self.board, chess.engine.Limit(time=1), info=chess.engine.INFO_SCORE | chess.engine.INFO_PV,
         )
 
+    # spectra-scenario: stockfish-position-analysis / Analyze after a move
+    def test_multipv_uses_one_search_with_the_existing_time_limit(self):
+        engine = MagicMock()
+        token = self.start(engine)
+        self.assertIs(self.manager.analyse(token, self.board, 1, multipv=3), engine.analyse.return_value)
+        engine.analyse.assert_called_once_with(
+            self.board, chess.engine.Limit(time=1), info=chess.engine.INFO_SCORE | chess.engine.INFO_PV, multipv=3,
+        )
+
     def test_timeout_and_exit_retire_the_lease(self):
         for failure, error in (
             (TimeoutError, 'analysis_timeout'),

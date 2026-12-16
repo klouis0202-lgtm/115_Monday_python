@@ -40,6 +40,40 @@
   background: #30203f;
 }
 
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.analysis-table caption {
+  text-align: left;
+  font-weight: 600;
+}
+
+.analysis-table th,
+.analysis-table td {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.analysis-table :is(th, td):last-child {
+  padding-inline-start: 1rem;
+  text-align: right;
+}
+
+.analysis-table strong {
+  margin-inline-start: 0.5rem;
+  color: var(--blue);
+}
+
+.analysis-table td p {
+  color: var(--muted);
+}
+
 .move-notice:not(:empty) {
   padding: 0.5rem 1rem;
   border: 1px solid #c4a0ff;

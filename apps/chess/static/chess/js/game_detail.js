@@ -117,6 +117,7 @@
   const analysisMove = document.getElementById('analysis-move');
   const analysisMoveDescription = document.getElementById('analysis-move-description');
   const analysisScore = document.getElementById('analysis-score');
+  const analysisCandidates = document.getElementById('analysis-candidates');
   const pawnScore = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero', useGrouping: false,
   });
@@ -126,10 +127,40 @@
     analysisRequest++;
     analysisRetry.hidden = true;
     analysisResult.hidden = true;
-    analysisMove.textContent = '';
-    analysisMoveDescription.hidden = true;
-    analysisMoveDescription.textContent = '';
-    analysisScore.textContent = '';
+    if (analysisCandidates) {
+      analysisCandidates.replaceChildren();
+    } else {
+      analysisMove.textContent = '';
+      analysisMoveDescription.hidden = true;
+      analysisMoveDescription.textContent = '';
+      analysisScore.textContent = '';
+    }
+  }
+
+  function formatScore(result) {
+    return Number.isInteger(result.mate)
+      ? (result.mate > 0 ? '白方' : '黑方') + ' ' + Math.abs(result.mate) + ' 步將殺'
+      : pawnScore.format(result.centipawn / 100);
+  }
+
+  function renderCandidates(result) {
+    const rows = result.candidates.map((candidate, index) => {
+      const row = document.createElement('tr');
+      const move = document.createElement('td');
+      move.textContent = candidate.san;
+      if (index === 0) {
+        const best = document.createElement('strong');
+        best.textContent = 'Stockfish 最佳';
+        const description = document.createElement('p');
+        description.textContent = result.move_description;
+        move.append(best, description);
+      }
+      const score = document.createElement('td');
+      score.textContent = formatScore(candidate);
+      row.append(move, score);
+      return row;
+    });
+    analysisCandidates.replaceChildren(...rows);
   }
 
   function showAnalysisFailure(code) {
@@ -175,14 +206,20 @@
         showAnalysisFailure('stale_position');
         return;
       }
-      analysisMove.textContent = result.san;
-      if (typeof result.move_description === 'string' && result.move_description.trim()) {
-        analysisMoveDescription.textContent = result.move_description;
-        analysisMoveDescription.hidden = false;
+      if (analysisCandidates) {
+        if (!result.candidates?.length) {
+          showAnalysisFailure('analysis_unavailable');
+          return;
+        }
+        renderCandidates(result);
+      } else {
+        analysisMove.textContent = result.san;
+        if (typeof result.move_description === 'string' && result.move_description.trim()) {
+          analysisMoveDescription.textContent = result.move_description;
+          analysisMoveDescription.hidden = false;
+        }
+        analysisScore.textContent = formatScore(result);
       }
-      analysisScore.textContent = Number.isInteger(result.mate)
-        ? (result.mate > 0 ? '白方' : '黑方') + ' ' + Math.abs(result.mate) + ' 步將殺'
-        : pawnScore.format(result.centipawn / 100);
       analysisResult.hidden = false;
       analysisStatus.textContent = '';
     } catch (_) {

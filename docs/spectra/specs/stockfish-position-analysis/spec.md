@@ -8,7 +8,7 @@ Provide Stockfish analysis of the current position while the player controls bot
 
 ### Requirement: Analyze the current position
 
-In control-both-sides games, the system SHALL automatically analyze the saved current position once the engine is ready and after each successful move. In computer games, the system SHALL provide that same live analysis in the board sidebar during the player's turn, including after the computer's move. In either mode, the sidebar SHALL show the best legal move for the side to move in standard chess notation and its White-perspective position evaluation. Analysis SHALL NOT play the suggested move. During the computer's turn, the existing computer move flow SHALL play at the configured strength and the sidebar SHALL NOT show a recommendation for the computer's position.
+In control-both-sides games, the system SHALL automatically analyze the saved current position once the engine is ready and after each successful move. The board sidebar SHALL show up to three distinct legal candidate moves for the side to move, in Stockfish rank order, using standard chess notation and showing each candidate's projected White-perspective evaluation. The first row SHALL be identified as the Stockfish best move and SHALL retain its Traditional Chinese move explanation. When only one or two legal moves exist, successful analysis SHALL display that number of candidates. In computer games, the system SHALL provide live analysis in the board sidebar during the player's turn, including after the computer's move, and SHALL display a single best legal move in standard chess notation with its White-perspective evaluation. Live analysis SHALL NOT play any suggested move. During the computer's turn, the existing computer move flow SHALL play at the configured strength and the sidebar SHALL NOT show a recommendation for the computer's position. Manual games SHALL have no live analysis.
 
 #### Scenario: Analyze when opening an ongoing game
 
@@ -19,27 +19,43 @@ In control-both-sides games, the system SHALL automatically analyze the saved cu
 
 - **GIVEN** the saved moves contain White's opening move e2e4 and Black is to move
 - **WHEN** the owner opens the game and the engine becomes ready
-- **THEN** the page requests analysis of the saved position for Black and displays a legal Black move when the analysis completes
+- **THEN** the page requests analysis of the saved position for Black and displays three ranked legal Black candidates with separate evaluations when the analysis completes successfully
 
 #### Scenario: Analyze after a move
 
-- **WHEN** a player makes a legal move in a control-both-sides game and the engine is ready
-- **THEN** the sidebar displays the best legal response and a White-perspective evaluation for the new position after either side moves
+- **WHEN** a player makes a legal move in a control-both-sides game and the game remains ongoing
+- **THEN** the sidebar identifies the next side to move and displays the ranked legal candidates and their White-perspective evaluations after the engine is ready and analysis succeeds
+
+##### Example: Compare Black responses after e4
+
+- **GIVEN** White played e4 and Stockfish ranks c5, e5 and e6 with White-perspective centipawn scores of 18, 25 and 42 respectively
+- **WHEN** the sidebar displays the analysis
+- **THEN** it shows c5 with +0.18 and the best-move label, followed by e5 with +0.25 and e6 with +0.42
+
+#### Scenario: Fewer than three legal responses
+
+- **WHEN** the side to move has only one or two legal moves and analysis succeeds
+- **THEN** the sidebar shows exactly the available legal moves with their respective evaluations and marks the first as best
+
+#### Scenario: Pending or unavailable candidates
+
+- **WHEN** analysis is pending, the result is stale, or the search fails to return an evaluated candidate for each requested rank
+- **THEN** the sidebar shows no candidate rows, uses the applicable progress or failure state, and allows legal play to continue
 
 #### Scenario: Finished game
 
 - **WHEN** the saved game is finished
-- **THEN** the page displays that live analysis is unavailable and displays no best move
+- **THEN** the page displays that live analysis is unavailable and displays no candidate or best move
 
 #### Scenario: Open a computer game on the player's turn
 
 - **WHEN** the owner opens an ongoing computer game on the player's turn and the engine becomes ready
-- **THEN** the sidebar shows a suggested move and evaluation for the saved position
+- **THEN** the sidebar shows one suggested move and its evaluation for the saved position
 
 #### Scenario: A computer move returns the turn to the player
 
 - **WHEN** the computer plays a move and the game remains ongoing
-- **THEN** the sidebar shows a suggested move and evaluation for the resulting saved position during the player's turn
+- **THEN** the sidebar shows one suggested move and its evaluation for the resulting saved position during the player's turn
 
 ##### Example: The player chooses Black
 
@@ -47,56 +63,25 @@ In control-both-sides games, the system SHALL automatically analyze the saved cu
 - **WHEN** the computer's opening move is saved
 - **THEN** the sidebar analyzes the resulting position and shows a legal Black move with a White-perspective evaluation
 
+#### Scenario: Open an ongoing manual game
+
+- **WHEN** the owner opens an ongoing manual game or saves a move in that game
+- **THEN** the game page does not start live Stockfish analysis or display candidate moves
+
 
 <!-- @trace
-source: fix-display-name-and-computer-analysis
-updated: 2026-12-06
+source: both-sides-move-predictions
+updated: 2026-12-16
 code:
-  - staticfiles/chess/css/game_review.css
-  - templates/account/display_name.html
-  - apps/accounts/signup.py
-  - apps/chess/review_views.py
+  - apps/chess/engine.py
   - apps/chess/gameplay.py
-  - staticfiles/chess/js/game_detail.js.gz
-  - apps/chess/templates/chess/partials/game_review.html
-  - apps/accounts/display_names.py
-  - apps/accounts/urls.py
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css.gz
-  - apps/chess/static/chess/css/game_review.css
-  - apps/chess/templates/chess/room_list.html
-  - apps/accounts/views.py
-  - apps/chess/tasks.py
-  - README.md
-  - apps/chess/views.py
-  - staticfiles/chess/js/game_review.a32ccea60a80.js.gz
-  - apps/chess/review.py
-  - staticfiles/chess/js/game_review.js
-  - staticfiles/chess/js/game_review.js.gz
+  - apps/chess/static/chess/css/game_detail.css
   - apps/chess/static/chess/js/game_detail.js
-  - staticfiles/chess/js/game_review.a32ccea60a80.js
-  - test_email_otp.py
-  - config/celery.py
   - apps/chess/templates/chess/game_detail.html
-  - apps/accounts/forms.py
-  - apps/chess/static/chess/js/game_review.js
-  - staticfiles/chess/css/game_review.css.gz
-  - staticfiles/chess/css/game_review.d48dcef8dd99.css
-  - staticfiles/chess/js/game_detail.b16b981da481.js
-  - test_email_text.py
-  - staticfiles/staticfiles.json
-  - staticfiles/chess/js/game_detail.js
-  - staticfiles/chess/js/game_detail.b16b981da481.js.gz
 tests:
-  - apps/core/test_celery_bootstrap.py
-  - apps/chess/test_computer_moves.py
-  - apps/chess/test_review.py
-  - apps/chess/test_review_views.py
-  - apps/accounts/test_local_signup.py
-  - apps/chess/test_game_review.cjs
-  - apps/chess/test_review_worker.py
-  - apps/chess/test_player_name_privacy.py
-  - apps/chess/test_review_page.py
   - apps/chess/test_analysis.py
+  - apps/chess/test_engine.py
+  - apps/chess/test_game_detail.cjs
 -->
 
 ---

@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ game.name }}｜ChessOracle</title>
-<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'f631f0433b7a' %}">
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' '3ef8922fe3ea' %}">
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'c332227b3685' %}">{% endif %}
 {% include 'partials/palette.html' %}
@@ -64,10 +64,18 @@
 <button id="engine-retry" type="button" hidden>{% if computer_turn %}重試電腦走棋{% else %}重新啟動引擎{% endif %}</button>
 <p id="analysis-status" role="status">{% if game.status == 'finished' %}對局已結束，沒有建議走法。{% elif board_error or game.status != 'ongoing' %}這個局面無法分析。{% elif computer_turn %}電腦落子後將更新局面分析。{% else %}等待引擎就緒。{% endif %}</p>
 <button id="analysis-retry" type="button" hidden>重試分析</button>
+{% if game.mode == 'both' %}
+<table class="analysis-table" id="analysis-result" hidden>
+<caption>{{ side_to_move }}下一手候選</caption>
+<thead><tr><th scope="col">走法</th><th scope="col">預估評分（白方視角）</th></tr></thead>
+<tbody id="analysis-candidates"></tbody>
+</table>
+{% else %}
 <dl class="facts" id="analysis-result" hidden>
 <div><dt>最佳走法</dt><dd><span id="analysis-move"></span><p id="analysis-move-description" hidden></p></dd></div>
 <div><dt>局面評分（白方視角）</dt><dd id="analysis-score"></dd></div>
 </dl>
+{% endif %}
 </section>
 {% endif %}
 </aside></div>
@@ -78,7 +86,7 @@
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
-<script src="{% versioned_chess_asset 'chess/js/game_detail.js' 'd657d3bed9a0' %}"></script>
+<script src="{% versioned_chess_asset 'chess/js/game_detail.js' 'e269cd161455' %}"></script>
 {% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'cdc099e0916e' %}" defer></script>{% endif %}
 </body>
 </html>

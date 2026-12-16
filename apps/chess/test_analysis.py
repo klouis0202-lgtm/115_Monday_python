@@ -54,6 +54,9 @@ class PositionAnalysisTest(TestCase):
         self.assertEqual(response.json(), {'error': 'wrong_turn'})
         self.analyse.assert_not_called()
 
+    # spectra-scenario: stockfish-position-analysis / Open a computer game on the player's turn
+    # spectra-scenario: stockfish-position-analysis / A computer move returns the turn to the player
+    # spectra-scenario: stockfish-position-analysis / A computer move returns the turn to the player / The player chooses Black
     def test_player_can_analyze_their_side_in_a_computer_game(self):
         cases = (
             (Game.Color.WHITE, [], 'e2e4', 'e4', chess.WHITE, '白方的兵從 e2 走到 e4。', 75),
@@ -99,13 +102,23 @@ class PositionAnalysisTest(TestCase):
         self.assertEqual(self.post().json(), {'error': 'invalid_position'})
         self.analyse.assert_not_called()
 
+    @staticmethod
+    def line(uci, score, turn=chess.WHITE):
+        return {'pv': [chess.Move.from_uci(uci)], 'score': chess.engine.PovScore(score, turn)}
+
+    # spectra-scenario: stockfish-position-analysis / Analyze when opening an ongoing game / Open an existing game after e4
+    # spectra-scenario: stockfish-position-analysis / Analyze after a move / Compare Black responses after e4
     def test_saved_history_after_e4_is_sent_to_the_engine(self):
         board = chess.Board()
         board.push_uci('e2e4')
         self.game.moves = ['e2e4']
         self.game.current_fen = board.fen()
         self.game.save()
-        self.analyse.return_value['pv'] = [chess.Move.from_uci('e7e5')]
+        self.analyse.return_value = [
+            self.line('c7c5', chess.engine.Cp(-18), chess.BLACK),
+            self.line('e7e5', chess.engine.Cp(-25), chess.BLACK),
+            self.line('e7e6', chess.engine.Cp(-42), chess.BLACK),
+        ]
         response = self.post()
         self.assertEqual(response.status_code, 200)
         token, analysed, seconds = self.analyse.call_args.args
@@ -113,7 +126,50 @@ class PositionAnalysisTest(TestCase):
         self.assertEqual(analysed.turn, chess.BLACK)
         self.assertEqual([move.uci() for move in analysed.move_stack], ['e2e4'])
         self.assertEqual(seconds, 1.0)
+        self.assertEqual(self.analyse.call_args.kwargs, {'multipv': 3})
         self.assertEqual(response.json()['fen'], self.game.current_fen)
+        self.assertEqual(response.json()['candidates'], [
+            {'san': 'c5', 'uci': 'c7c5', 'centipawn': 18},
+            {'san': 'e5', 'uci': 'e7e5', 'centipawn': 25},
+            {'san': 'e6', 'uci': 'e7e6', 'centipawn': 42},
+        ])
+        self.assertEqual(response.json()['san'], 'c5')
+        self.assertEqual(response.json()['centipawn'], 18)
+        self.assertEqual(response.json()['move_description'], '黑方的兵從 c7 走到 c5。')
+
+    # spectra-scenario: stockfish-position-analysis / Fewer than three legal responses
+    def test_search_uses_the_available_number_of_legal_moves(self):
+        for fen, moves in (
+            ('7k/8/8/8/8/8/8/K5Q1 b - - 0 1', [('h8h7', 'Kh7')]),
+            ('7k/8/8/8/8/8/8/KQ6 b - - 0 1', [('h8g8', 'Kg8'), ('h8g7', 'Kg7')]),
+        ):
+            with self.subTest(fen=fen):
+                self.game.history_fen = self.game.current_fen = fen
+                self.game.save(update_fields=['history_fen', 'current_fen'])
+                self.analyse.return_value = [
+                    self.line(uci, chess.engine.Mate(3)) for uci, _ in moves
+                ]
+                response = self.post()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(self.analyse.call_args.kwargs, {'multipv': len(moves)})
+                self.assertEqual(response.json()['candidates'], [
+                    {'san': san, 'uci': uci, 'mate': 3} for uci, san in moves
+                ])
+
+    # spectra-scenario: stockfish-position-analysis / Pending or unavailable candidates
+    def test_incomplete_or_invalid_candidates_fail_the_analysis(self):
+        e4 = self.line('e2e4', chess.engine.Cp(75))
+        d4 = self.line('d2d4', chess.engine.Cp(60))
+        for bad_output in (
+            [e4, d4],
+            [e4, d4, e4],
+            [e4, d4, self.line('e2e5', chess.engine.Cp(1))],
+            [e4, d4, {'pv': [chess.Move.from_uci('c2c4')]}],
+        ):
+            with self.subTest(output=bad_output):
+                self.analyse.return_value = bad_output
+                response = self.post()
+                self.assertEqual((response.status_code, response.json()), (503, {'error': 'analysis_unavailable'}))
 
     def test_move_during_search_discards_result(self):
         self.assert_move_during_search_discards_result()
@@ -124,7 +180,7 @@ class PositionAnalysisTest(TestCase):
 
     def assert_move_during_search_discards_result(self):
         move_url = reverse('chess:game-move', args=[self.game.pk])
-        def move_while_searching(*args):
+        def move_while_searching(*args, **kwargs):
             response = self.client.post(
                 move_url, {'move': 'e2e4', 'fen': self.game.current_fen}, content_type='application/json',
             )
@@ -166,7 +222,9 @@ class PositionAnalysisTest(TestCase):
                 self.game.history_fen = history_fen
                 self.game.moves = moves
                 self.game.current_fen = board.fen()
-                self.game.save(update_fields=['history_fen', 'moves', 'current_fen'])
+                self.game.mode = Game.Mode.COMPUTER
+                self.game.player_color = Game.Color.WHITE if board.turn else Game.Color.BLACK
+                self.game.save(update_fields=['history_fen', 'moves', 'current_fen', 'mode', 'player_color'])
                 self.analyse.return_value['pv'] = [chess.Move.from_uci(uci)]
                 response = self.post()
                 self.assertEqual(response.status_code, 200)
@@ -197,6 +255,8 @@ class PositionAnalysisTest(TestCase):
         board.push_uci('e2e4')
         self.game.moves = ['e2e4']
         self.game.current_fen = board.fen()
+        self.game.mode = Game.Mode.COMPUTER
+        self.game.player_color = Game.Color.BLACK
         self.game.save()
         for score, expected in (
             (chess.engine.Cp(-75), {'centipawn': 75}),
@@ -216,6 +276,7 @@ class PositionAnalysisTest(TestCase):
                 } | expected)
 
     def test_white_move_and_failed_engine_output(self):
+        Game.objects.filter(pk=self.game.pk).update(mode=Game.Mode.COMPUTER)
         self.assertEqual(self.post().json(), {
             'fen': self.game.current_fen, 'san': 'e4', 'uci': 'e2e4',
             'move_description': '白方的兵從 e2 走到 e4。', 'centipawn': 75,
