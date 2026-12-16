@@ -8,15 +8,15 @@
     <div>{% include 'chess/partials/date_filter_field.html' with date_label='對局日期' %}</div>
     <button type="submit" class="theme-primary rounded-xl px-5 py-2">搜尋</button>
   </form>
-  <ul class="mt-6 space-y-3">
+  <ul class="mt-6 space-y-3" data-shared-list="{{ group.pk }}">
     {% for share, sharer_name in entries %}
-      <li class="card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+      <li class="card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4" data-share-entry>
         <div class="min-w-0">
-          <a class="break-words font-semibold theme-accent" href="{% url 'chess:group-game-replay' group.pk share.pk %}">{{ share.game.name }}</a>
-          <p class="mt-1 text-sm theme-muted">{{ share.game.get_result_display }} · {{ sharer_name }} ·
+          <a class="break-words font-semibold theme-accent" href="{% url 'chess:group-game-replay' group.pk share.pk %}" data-share-link>{{ share.game.name }}</a>
+          <p class="mt-1 text-sm theme-muted"><span data-share-result>{{ share.game.get_result_display }}</span> · <span data-share-author>{{ sharer_name }}</span> ·
             分享於 <time datetime="{{ share.created_at|date:'c' }}">{{ share.created_at|date:'Y/m/d H:i' }}</time>
           </p>
-          <p class="text-sm theme-muted">對局日期 {{ share.game.date|date:'Y/m/d' }} · 建立於
+          <p class="text-sm theme-muted">對局日期 <span data-share-date>{{ share.game.date|date:'Y/m/d' }}</span> · 建立於
             <time datetime="{{ share.game.created_at|date:'c' }}">{{ share.game.created_at|date:'Y/m/d H:i' }}</time>
           </p>
         </div>

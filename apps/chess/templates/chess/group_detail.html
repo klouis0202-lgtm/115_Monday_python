@@ -1,20 +1,60 @@
 {% extends "core/workspace_base.html" %}
 {% load static %}
 {% block title %}{{ group.name }}｜ChessOracle{% endblock %}
-{% block workspace_head %}<link rel="stylesheet" href="{% static 'chess/css/group_chat.css' %}">{% endblock %}
+{% block workspace_head %}
+<link rel="stylesheet" href="{% static 'chess/css/group_chat.css' %}">
+<link rel="stylesheet" href="{% static 'chess/css/group_home.css' %}">
+{% endblock %}
 {% block workspace_content %}
-<main class="mx-auto max-w-7xl px-6 py-12 sm:py-20" data-room-list data-group="{{ group.pk }}" data-url="{% url 'chess:group-room-list-data' group.pk %}" data-login="{% url 'account_login' %}">
-  <div class="group-layout">
-  <div class="group-content">
-  <a href="{% url 'chess:group-list' %}" class="text-sm font-semibold theme-accent">← 返回我的群組</a>
-  <header class="mt-6"><p class="text-sm font-bold tracking-widest theme-accent">ChessOracle · 群組</p><h1 class="mt-3 break-words text-3xl font-bold sm:text-5xl">{{ group.name }}</h1><p class="mt-3 theme-muted">建立於 {{ group.created_at|date:"Y/m/d H:i" }} · <span data-total></span></p></header>
-  <a href="{% url 'chess:group-room-create' group.pk %}" class="mt-5 inline-flex rounded-full theme-primary px-6 py-3 font-bold text-white">＋ 建立房間</a>
-  <a href="{% url 'chess:group-shared-games' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">共享棋譜</a>
-  <a href="{% url 'chess:challenge-group' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">多人神諭試煉</a>
-  {% if is_group_admin %}
-    <a href="{% url 'chess:group-rename' group.pk %}" class="mt-5 inline-flex rounded-full border theme-border px-6 py-3 font-bold">修改名稱</a>
-  {% endif %}
-  <section id="group-members" class="mt-8 scroll-mt-40" aria-labelledby="group-members-title">
+<main class="group-home" data-room-list data-group="{{ group.pk }}" data-url="{% url 'chess:group-room-list-data' group.pk %}" data-login="{% url 'account_login' %}">
+  <header class="group-home-header">
+    <a href="{% url 'chess:group-list' %}" class="group-home-back">← 返回我的群組</a>
+    <div class="group-home-identity">
+      <span class="group-home-knight" aria-hidden="true">♞</span>
+      <div class="group-home-name">
+        <h1>{{ group.name }}</h1>
+        <p class="group-home-meta">
+          <span>建立於 <time datetime="{{ group.created_at|date:'c' }}">{{ group.created_at|date:"Y/m/d H:i" }}</time></span>
+          <span data-total></span>
+        </p>
+      </div>
+      <nav class="group-home-management-links" aria-label="群組資訊">
+        <a href="#group-members">群組成員</a>
+        {% if is_group_admin %}
+          <a href="#group-applications">待審核申請</a>
+          <a href="{% url 'chess:group-rename' group.pk %}">修改名稱</a>
+        {% endif %}
+      </nav>
+    </div>
+    <div class="group-home-actions">
+      <a href="{% url 'chess:group-room-create' group.pk %}" class="group-home-button group-home-create"><span aria-hidden="true">＋</span> 建立房間</a>
+      <nav class="group-home-shortcuts" aria-label="群組主頁捷徑">
+        <a href="#group-chat">跳到聊天 <span aria-hidden="true">↓</span></a>
+        <a href="#group-shared-games">查看棋譜 <span aria-hidden="true">↓</span></a>
+      </nav>
+      <a href="{% url 'chess:challenge-group' group.pk %}" class="group-home-button group-home-trial">
+        <span class="group-home-wing" aria-hidden="true"></span>多人神諭試煉<span class="group-home-wing" aria-hidden="true"></span>
+      </a>
+    </div>
+  </header>
+  <div class="group-home-layout">
+    <section id="group-shared-games" class="group-home-games" aria-labelledby="group-shared-games-title" tabindex="-1" data-shared-preview="{{ group.pk }}">
+      <div class="group-home-section-heading">
+        <h2 id="group-shared-games-title">共享棋譜</h2>
+        <a href="{% url 'chess:group-shared-games' group.pk %}" class="theme-accent" aria-label="查看全部共享棋譜" data-shared-list-link>查看全部 <span aria-hidden="true">→</span></a>
+      </div>
+      <p class="group-home-preview-status" role="status" data-shared-status
+         data-empty="這個群組還沒有共享棋譜。"
+         data-unavailable="暫時無法載入棋譜摘要，可開啟完整清單。" hidden></p>
+      <ul class="group-home-game-list" data-shared-items hidden></ul>
+    </section>
+    {% include "chess/partials/group_chat.html" %}
+    <section class="group-home-rooms" aria-labelledby="group-home-rooms-title">
+      <h2 id="group-home-rooms-title">我在這個群組的房間</h2>
+      {% include "chess/partials/room_list_content.html" %}
+    </section>
+    <div class="group-home-management">
+  <section id="group-members" class="scroll-mt-40" aria-labelledby="group-members-title">
     <h2 id="group-members-title" class="text-xl font-bold">群組成員</h2>
     {% for message in messages %}<p role="status" class="mt-2 theme-accent">{{ message }}</p>{% endfor %}
     <ul class="card mt-3 divide-y divide-white/10 rounded-xl px-4">
@@ -69,18 +109,16 @@
     </ul>
   </section>
   {% endif %}
-  <h2 class="mt-8 text-xl font-bold">我在這個群組的房間</h2>
-  {% include "chess/partials/room_list_content.html" %}
   {% if is_group_admin %}
   <div class="mt-8">{% include "chess/partials/delete_controls.html" %}</div>
   {% endif %}
+    </div>
   </div>
-  {% include "chess/partials/group_chat.html" %}
-  </div>
-  {% include "chess/partials/weekly_oracle_board.html" %}
+  {% include "chess/partials/weekly_oracle_board.html" with group_home_board=True %}
 </main>
 <script src="{% static 'chess/js/room_list.js' %}" defer></script>
 <script src="{% static 'chess/js/group_chat.js' %}" defer></script>
+<script src="{% static 'chess/js/group_home.js' %}" defer></script>
 {% if is_group_admin %}
 <script src="{% static 'chess/js/room_delete.js' %}" defer></script>
 <script src="{% static 'chess/js/group_code.js' %}" defer></script>

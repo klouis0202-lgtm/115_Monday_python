@@ -11,7 +11,7 @@
       <a class="text-sm font-semibold theme-accent" href="{% url 'chess:weekly-oracle' group.pk previous_week %}">上一份週榜</a>
     {% endif %}
   </div>
-  <div class="card overflow-x-auto rounded-xl px-4">
+  <div class="card {% if not group_home_board %}overflow-x-auto {% endif %}rounded-xl px-4">
     {% if weekly_board.state == 'pending' %}
       <p class="py-4 theme-muted" role="status">週榜結算中，待所有適用場次完成評分後公布。</p>
     {% elif weekly_board.standings %}
@@ -24,8 +24,10 @@
         </tr></thead>
         <tbody class="divide-y divide-white/10">
           {% for row in weekly_board.standings %}
-            <tr>
-              <td class="py-3 pr-3 font-semibold">{{ row.rank }}</td>
+            <tr{% if group_home_board and row.rank == 1 %} data-weekly-leader{% endif %}>
+              <td class="py-3 pr-3 font-semibold">
+                {% if group_home_board and row.rank == 1 %}<span class="group-home-crown" aria-hidden="true"></span>{% endif %}{{ row.rank }}
+              </td>
               <td class="break-words py-3 pr-3">{{ row.name }}</td>
               <td class="weekly-score">{{ row.score }}</td>
               <td class="weekly-count">{{ row.count }}</td>

@@ -1,10 +1,3 @@
-.group-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
-}
-
-.group-content,
 .group-chat {
     min-width: 0;
 }
@@ -145,11 +138,6 @@
 }
 
 @media (min-width: 64rem) {
-    .group-layout {
-        grid-template-columns: minmax(0, 1fr) minmax(18rem, 23rem);
-        gap: 2rem;
-    }
-
     .group-chat {
         position: sticky;
         top: 6rem;
