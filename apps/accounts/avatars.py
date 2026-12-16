@@ -4,6 +4,7 @@ from uuid import uuid4
 from botocore.exceptions import BotoCoreError, ClientError
 from django.core.files.storage import storages
 from django.db import DatabaseError, transaction
+from django.http import HttpResponse
 
 from .models import UserProfile
 
@@ -14,6 +15,21 @@ STORAGE_ERRORS = (BotoCoreError, ClientError, OSError)
 
 class AvatarUpdateError(Exception):
     pass
+
+
+def avatar_response(player):
+    """Read the current avatar after the caller has authorized access to the player."""
+    profile = getattr(player, "profile", None)
+    if not profile or not profile.avatar_key:
+        return HttpResponse(status=404)
+    try:
+        with storages["user_uploads"].open(profile.avatar_key, "rb") as image:
+            return HttpResponse(image.read(), content_type="image/webp")
+    except FileNotFoundError:
+        return HttpResponse(status=404)
+    except STORAGE_ERRORS:
+        logger.warning("Could not read avatar for user %s", player.pk, exc_info=True)
+        return HttpResponse(status=503)
 
 
 def delete_avatar(storage, key):

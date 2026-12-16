@@ -6,7 +6,7 @@ from django.views import View
 
 from apps.accounts.display_names import public_display_name
 
-from .models import WorkspaceNotification
+from .notifications import visible_notifications
 
 
 class HomeView(View):
@@ -20,8 +20,8 @@ class WorkspaceView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["player_name"] = public_display_name(self.request.user)
-        context["has_unread_notifications"] = WorkspaceNotification.objects.filter(
-            recipient=self.request.user, read_at__isnull=True,
+        context["has_unread_notifications"] = visible_notifications(self.request.user).filter(
+            read_at__isnull=True,
         ).exists()
         return context
 

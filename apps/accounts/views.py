@@ -1,40 +1,23 @@
-import logging
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.files.storage import storages
 from django.db import transaction
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.chess.room_cache import invalidate_room_lists
 
-from .avatars import STORAGE_ERRORS, AvatarUpdateError, update_avatar
+from .avatars import AvatarUpdateError, avatar_response, update_avatar
 from .display_names import neutral_display_name, public_display_name
 from .forms import AvatarUploadForm, DisplayNameForm
 from .models import UserProfile
-
-
-logger = logging.getLogger(__name__)
 
 
 @never_cache
 @login_required
 @require_safe
 def read_avatar(request):
-    profile = getattr(request.user, "profile", None)
-    if not profile or not profile.avatar_key:
-        return HttpResponse(status=404)
-    try:
-        with storages["user_uploads"].open(profile.avatar_key, "rb") as image:
-            return HttpResponse(image.read(), content_type="image/webp")
-    except FileNotFoundError:
-        return HttpResponse(status=404)
-    except STORAGE_ERRORS:
-        logger.warning("Could not read avatar for user %s", request.user.pk, exc_info=True)
-        return HttpResponse(status=503)
+    return avatar_response(request.user)
 
 
 @login_required

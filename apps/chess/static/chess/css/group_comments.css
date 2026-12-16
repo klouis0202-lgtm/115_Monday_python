@@ -1,0 +1,131 @@
+.replay-comments {
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+
+.comments-tools,
+.comment-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+
+.comments-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.expanded-comments {
+  width: min(56rem, calc(100% - 2rem));
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.expanded-comments::backdrop {
+  background: rgb(0 0 0 / .7);
+}
+
+.expanded-comments .replay-comments {
+  border: 0;
+  border-radius: 0;
+}
+
+.comments-dialog-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding: .6rem 1rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+
+.comments-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.comments-list li {
+  border-bottom: 1px solid var(--line);
+  padding: .65rem 0;
+  overflow-wrap: anywhere;
+}
+
+.comments-list p {
+  white-space: pre-wrap;
+}
+
+.comment-meta {
+  justify-content: flex-start;
+  align-items: center;
+  gap: .4rem .65rem;
+}
+
+.comment-meta time {
+  margin-inline-start: auto;
+}
+
+.comment-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.comment-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.comment-meta time,
+.comments-status {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.comments-status:not(:empty) {
+  margin-block: .5rem;
+}
+
+.replay-comments form {
+  display: grid;
+  gap: .5rem;
+  margin-top: .75rem;
+}
+
+.replay-comments textarea {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: .6rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.replay-comments form button {
+  justify-self: start;
+}

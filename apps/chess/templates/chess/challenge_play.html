@@ -8,10 +8,11 @@
     <div>
       {% if trial_room_id %}<a class="back" href="{% url 'chess:room-trials' trial_room_id %}">返回房間的神諭試煉</a>{% endif %}
       <h1>{{ challenge_label|default:"神諭試煉" }}</h1>
-      {% if reveal_at %}<p>公布時間 <time datetime="{{ reveal_at|date:'c' }}">{{ reveal_at|timezone:"Asia/Taipei"|date:"Y/m/d H:i" }} 台北時間</time></p>{% endif %}
+      {% if reveal_at %}<p>{% if invited_trial %}作答截止{% else %}公布時間{% endif %} <time datetime="{{ reveal_at|date:'c' }}">{{ reveal_at|timezone:"Asia/Taipei"|date:"Y/m/d H:i" }} 台北時間</time></p>{% endif %}
     </div>
-    <span class="badge">已答 {{ answer_count }}／5</span>
+    {% if not host_observing %}<span class="badge">已答 {{ answer_count }}／5</span>{% endif %}
   </div>
+  {% if host_observing and not closed %}<p class="message" role="status">你是本場主持人，截止後可查看排名。</p>{% endif %}
   {% if question_links %}
     <nav class="challenge-questions" aria-label="題目">
       {% for item in question_links %}

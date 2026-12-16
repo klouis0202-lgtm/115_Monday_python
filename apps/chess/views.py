@@ -27,6 +27,7 @@ from .models import Game, GroupApplication, Room, RoomGroup, new_group_code, new
 from .board import board_context
 from .review import is_review_eligible
 from .room_cache import invalidate_room_lists, room_list_key, room_list_version
+from .weekly_oracle_views import current_week_context
 
 
 logger = logging.getLogger(__name__)
@@ -330,6 +331,7 @@ class RoomGroupDetailView(LoginRequiredMixin, View):
             "administrator_name": public_display_name(group.owner),
             "members": members,
             "applications": pending,
+            **current_week_context(group),
         })
 
 

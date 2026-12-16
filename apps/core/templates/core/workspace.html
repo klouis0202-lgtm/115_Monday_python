@@ -1,7 +1,10 @@
 {% extends "core/workspace_base.html" %}
 {% load static %}
 {% block title %}工作區｜ChessOracle{% endblock %}
-{% block workspace_head %}<script src="{% static 'core/js/workspace_notifications.js' %}" defer></script>{% endblock %}
+{% block workspace_head %}
+<link rel="stylesheet" href="{% static 'core/css/workspace_notifications.css' %}">
+<script src="{% static 'core/js/workspace_notifications.js' %}" defer></script>
+{% endblock %}
 {% block workspace_content %}
 <main class="mx-auto max-w-5xl px-5 py-16 sm:px-10 sm:py-24">
   <div class="paper-card rounded-3xl border theme-border p-6 sm:p-12">

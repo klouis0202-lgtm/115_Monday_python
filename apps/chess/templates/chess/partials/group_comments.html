@@ -1,0 +1,26 @@
+{% url 'chess:group-game-comments' share.group_id share.pk as comments_url %}
+<section class="panel replay-comments" data-group-comments data-url="{{ comments_url }}" aria-labelledby="comments-heading">
+  <div class="comments-tools">
+    <h2 id="comments-heading">棋譜留言</h2>
+    <div class="comments-actions">
+      <button type="button" class="outline" data-comments-refresh>重新載入</button>
+      <button type="button" class="outline" data-comments-expand aria-haspopup="dialog" aria-controls="expanded-comments" hidden>放大留言板</button>
+    </div>
+  </div>
+  <button type="button" class="outline" data-comments-older hidden>查看較早留言</button>
+  <ol class="comments-list" data-comments-list aria-label="留言紀錄"></ol>
+  <p class="comments-status" data-comments-load-status role="status">正在載入留言…</p>
+  <form method="post" action="{{ comments_url }}" data-comments-form>
+    {% csrf_token %}
+    <label for="replay-comment">新增留言</label>
+    <textarea id="replay-comment" name="text" rows="3" maxlength="2000" data-comments-text required></textarea>
+    <p class="comments-status" data-comments-send-status role="status"></p>
+    <button type="submit" class="outline" data-comments-send disabled>送出留言</button>
+  </form>
+  <noscript><p class="no-js">啟用 JavaScript 可查看和送出留言。</p></noscript>
+</section>
+<dialog id="expanded-comments" class="expanded-comments" data-comments-dialog aria-labelledby="comments-heading">
+  <div class="comments-dialog-tools">
+    <button type="button" class="outline" data-comments-close autofocus>關閉放大檢視</button>
+  </div>
+</dialog>

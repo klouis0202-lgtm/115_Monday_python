@@ -1,0 +1,8 @@
+{% extends "core/workspace_base.html" %}
+{% block title %}神諭試煉週榜｜{{ group.name }}{% endblock %}
+{% block workspace_content %}
+<main class="mx-auto max-w-4xl px-6 py-12 sm:py-20">
+  <a href="{% url 'chess:group-detail' group.pk %}#group-weekly-oracle" class="text-sm font-semibold theme-accent">← 返回 {{ group.name }}</a>
+  {% include "chess/partials/weekly_oracle_board.html" %}
+</main>
+{% endblock %}

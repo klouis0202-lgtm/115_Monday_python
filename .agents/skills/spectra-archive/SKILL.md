@@ -14,7 +14,7 @@ Archive a completed change.
 
 **Input**: Optionally specify a change name after `$spectra-archive` (e.g., `$spectra-archive add-auth`). If omitted, check if it can be inferred from conversation context. If vague or ambiguous you MUST prompt for available changes.
 
-**Prerequisites**: This skill requires the `spectra` CLI. If any `spectra` command fails with "command not found" or similar, report the error and STOP.
+**Prerequisites**: the `spectra` CLI. When `spectra` is not found, check its install location: `%LOCALAPPDATA%\Spectra\spectra.exe` on Windows, `~/.local/bin/spectra` on macOS. When that file runs, use its full path in place of `spectra` for every remaining command, and tell the user once that `spectra` is not on this agent's PATH: fully quitting and reopening the agent (closing its window can leave it running) makes it read the current PATH. When neither runs, report the error and STOP.
 
 ## Write for the reader
 
@@ -45,9 +45,9 @@ Use the active conversation language for user-visible analysis, questions, label
 
    Parse the JSON to understand:
    - `schemaName`: The workflow being used
-   - `artifacts`: List of artifacts with their status (`done` or other)
+   - `artifacts`: List of artifacts with their status (`done` or other) and `required`
 
-   Retain incomplete artifact warnings for the complete plan after preview.
+   An artifact whose status is not `done` is incomplete unless its `required` is false. Retain incomplete artifact warnings for the complete plan after preview.
 
    **Quality gate pre-check**: Use only current conversation/session evidence; no persistent state file. If verification is unconfirmed, retain a recommendation to run `$spectra-verify <name>` and `$spectra-review <name>`. This advisory check MUST NOT block archive. Carry any earlier CRITICAL findings and their locations into the complete plan.
 
@@ -59,13 +59,13 @@ Use the active conversation language for user-visible analysis, questions, label
    spectra archive <name> --preview --json
    ```
 
-   Parse and display the preview's incomplete tasks, delta application plan, conflicts, and preview warnings together. Preview is the source of truth; do not manually apply delta specs or mutate tasks, metadata, specs, tracking, snapshots, or archive paths while analyzing it.
+   Parse and display the preview's incomplete tasks, delta application plan, conflicts, preview warnings, and blockers together. Preview is the source of truth; do not manually apply delta specs or mutate tasks, metadata, specs, tracking, snapshots, or archive paths while analyzing it.
 
-   If preview reports a blocking delta parse or validation error, display the error and STOP. You must not execute archive or stage files after a blocking preview error.
+   If the preview command fails, or `blockers` holds an entry whose `raised_when` is `always` or whose `kind` is `delta_validation`, display it and STOP. Any other entry blocks execution unless `--skip-specs` is explicitly chosen in step 4. You must not execute archive or stage files while a blocker applies.
 
 4. **Confirm the complete archive plan**
 
-   Present incomplete artifacts and tasks, delta actions, conflicts, preview warnings, known CRITICAL findings with locations, cleanup implications and selected flags together. In this plan, list each CRITICAL finding with its location; allow archive anyway or quality checks first.
+   Present incomplete artifacts and tasks, delta actions, conflicts, preview warnings, blockers, known CRITICAL findings with locations, cleanup implications and selected flags together. In this plan, list each CRITICAL finding with its location; allow archive anyway or quality checks first.
 
    - Incomplete tasks remain unchanged unless `--mark-tasks-complete` is explicitly chosen; declining archives with a warning.
    - Delta specs apply once during archive by default; explicitly skipping adds `--skip-specs`. With no delta specs, omit this choice. Never run standalone sync.

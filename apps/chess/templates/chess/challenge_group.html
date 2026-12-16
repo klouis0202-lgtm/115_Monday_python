@@ -33,7 +33,7 @@
     <section class="panel">
       <h2>新增多人試煉</h2>
       {% include 'chess/partials/trial_invitation.html' with invitation_class='explanation' %}
-      <p class="explanation">同房玩家使用相同五題，到了公布時間才會看到解答。</p>
+      <p class="explanation">你可以勾選受邀成員，也可把自己加入。參賽者使用相同五題，截止後才會揭曉解答。</p>
       {% if preparing %}<p class="message" data-state="preparing" role="status">題庫準備中，請稍後再試。</p>{% endif %}
       <form method="post">
         {% csrf_token %}

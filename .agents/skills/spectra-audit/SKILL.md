@@ -14,6 +14,8 @@ Audit changed code for security sharp edges: APIs, defaults, and boundaries that
 
 This standalone skill is report-only: do not mutate files, reformat, stage or commit. Return one consolidated report; the main thread decides whether to authorize a fix.
 
+**Prerequisites**: the `spectra` CLI. When `spectra` is not found, check its install location: `%LOCALAPPDATA%\Spectra\spectra.exe` on Windows, `~/.local/bin/spectra` on macOS. When that file runs, use its full path in place of `spectra` for every remaining command, and tell the user once that `spectra` is not on this agent's PATH: fully quitting and reopening the agent (closing its window can leave it running) makes it read the current PATH. When neither runs, report the error and STOP.
+
 ## Standalone Audit
 
 ### Phase 1: Capture and classify once

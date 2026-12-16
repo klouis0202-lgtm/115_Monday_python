@@ -7,11 +7,11 @@
       <a class="outline" href="?question={{ question.number }}">更新評分狀態</a>
     </section>
   {% endif %}
-  {% if total is not None %}
-    <p class="message" data-state="complete">總分 <strong>{{ total }}／10</strong></p>
+  {% if not host_observing and total is not None %}
+    <p class="message" data-state="complete">總分 <strong>{{ total }}／{{ total_points }}</strong></p>
   {% endif %}
   {% if incomplete %}
-    <p class="message" data-state="incomplete">未完成 · 已答 {{ answer_count }}／5，不列入排名。</p>
+    <p class="message" data-state="incomplete">未完成 · 已答 {{ answer_count }}／5，{% if invited_trial %}未作答題目以 0 分計。{% else %}不列入排名。{% endif %}</p>
   {% endif %}
   {% if result %}
     <div class="layout">
@@ -21,7 +21,7 @@
         <dl class="facts">
           <div><dt>我的作答</dt><dd>{{ result.submitted|default:"未作答" }}</dd></div>
           <div><dt>推薦走法</dt><dd>{{ result.recommended }}</dd></div>
-          <div><dt>得分</dt><dd>{% if result.score is not None %}{{ result.score }}／2{% elif result.submitted %}評分中{% else %}未作答{% endif %}</dd></div>
+          <div><dt>得分</dt><dd>{% if result.score is not None %}{{ result.score }}／{{ question_points }}{% elif result.submitted %}評分中{% else %}未作答{% endif %}</dd></div>
         </dl>
         <p class="explanation">{{ result.comment }}</p>
         <nav class="toolbar" aria-label="引擎變化">
@@ -36,18 +36,18 @@
       <h2 id="challenge-leaderboard">多人排名</h2>
       {% if standings is None %}
         <p data-state="ranking-pending" role="status">參賽者評分中，總分和排名會一起公布。</p>
-        <a class="outline" href="?question={{ question.number }}">更新排名</a>
+        <a class="outline" href="{% if question.number %}?question={{ question.number }}{% else %}?{% endif %}">更新排名</a>
       {% elif standings %}
         <table data-state="ranking-complete">
           <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">總分</th></tr></thead>
           <tbody>
             {% for entry in standings %}
-              <tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.total }}／10</td></tr>
+              <tr><td>{{ entry.rank }}</td><td>{{ entry.name }}</td><td>{{ entry.total }}／{{ total_points }}</td></tr>
             {% endfor %}
           </tbody>
         </table>
       {% else %}
-        <p data-state="ranking-empty">這場試煉沒有人答完五題。</p>
+        <p data-state="ranking-empty">{% if invited_trial %}這場試煉沒有可顯示的排名。{% else %}這場試煉沒有人答完五題。{% endif %}</p>
       {% endif %}
     </section>
   {% endif %}

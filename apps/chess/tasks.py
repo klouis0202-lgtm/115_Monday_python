@@ -25,19 +25,32 @@ def process_chess_challenges():
     from django.core.cache import cache
 
     from .challenge_analysis import analyze_pending
-    from .challenge_scoring import settle_pending_answers
+    from .challenge_scoring import settle_group_trials, settle_pending_answers
     from .challenge_sessions import refresh_pool
+    from .weekly_oracle import settle_trial_weeks
 
     lock = "chess:challenge:worker"
     if not cache.add(lock, True, timeout=150):
         return
     try:
         settle_pending_answers()
+        settle_group_trials()
+        settle_trial_weeks()
         refresh_pool()
         analyze_pending()
         settle_pending_answers()
+        settle_group_trials()
+        settle_trial_weeks()
     finally:
         cache.delete(lock)
+
+
+@shared_task(queue="celery", ignore_result=True)
+def process_trial_email():
+    from .trial_email import deliver_trial_emails
+    from .weekly_oracle import weekly_trial_message
+
+    deliver_trial_emails(weekly_message=weekly_trial_message)
 
 
 def dispatch_review(review_id, attempt):

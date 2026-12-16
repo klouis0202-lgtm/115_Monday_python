@@ -266,6 +266,20 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60
 CELERY_BEAT_SCHEDULE = {
+    "delete-expired-workspace-notifications": {
+        "task": "apps.core.tasks.delete_expired_workspace_notifications",
+        "schedule": 60.0,
+        "options": {"expires": 55},
+    },
+    "clean-group-chat-images": {
+        "task": "chess.clean_group_chat_images",
+        "schedule": 300.0,
+    },
+    "process-oracle-trial-email": {
+        "task": "apps.chess.tasks.process_trial_email",
+        "schedule": 30.0,
+        "options": {"expires": 25},
+    },
     "process-chess-challenges": {
         "task": "apps.chess.tasks.process_chess_challenges",
         "schedule": 30.0,

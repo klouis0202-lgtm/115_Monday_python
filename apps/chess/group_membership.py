@@ -1,5 +1,6 @@
 from enum import StrEnum
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
@@ -25,6 +26,11 @@ def groups_for_player(user):
         group=OuterRef("pk"), applicant=user, status=GroupApplication.Status.APPROVED,
     )
     return RoomGroup.objects.filter(Q(owner=user) | Exists(approved))
+
+
+def group_players(group):
+    approved = group.applications.filter(status=GroupApplication.Status.APPROVED).values("applicant_id")
+    return get_user_model().objects.filter(Q(pk=group.owner_id) | Q(pk__in=approved), is_active=True)
 
 
 def allow_group_application(user_id):

@@ -14,6 +14,16 @@ class ResendEmailBackendTests(SimpleTestCase):
     def backend(self, **kwargs):
         return get_connection("apps.accounts.email_backend.ResendEmailBackend", **kwargs)
 
+    def test_sends_stable_idempotency_key_as_request_header(self):
+        message = EmailMessage(to=["recipient@example.com"])
+        message.resend_idempotency_key = "oracle-trial/example"
+        response = Mock(status_code=201)
+        response.json.return_value = {"id": "message-id"}
+        with patch("apps.accounts.email_backend.requests.post", return_value=response) as post:
+            self.assertEqual(self.backend().send_messages([message]), 1)
+        self.assertEqual(post.call_args.kwargs["headers"]["Idempotency-Key"], "oracle-trial/example")
+        self.assertNotIn("headers", post.call_args.kwargs["json"])
+
     def test_sends_a_multipart_message_with_its_envelope_and_attachment(self):
         backend = self.backend()
         message = EmailMultiAlternatives(

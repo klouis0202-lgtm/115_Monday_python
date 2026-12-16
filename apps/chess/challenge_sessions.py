@@ -1,4 +1,5 @@
 """Prepare shared question evidence and create immutable five-question sessions."""
+from datetime import timedelta
 from random import SystemRandom
 from secrets import token_hex
 
@@ -6,16 +7,19 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F, Q, Window
 from django.db.models.functions import RowNumber
+from django.utils import timezone
 
 from .challenge_analysis import engine_configuration, request_analysis
 from .challenge_pool import candidate_positions, finished_games
-from .models import Challenge, ChallengeAnalysis, ChallengePoolPosition, ChallengeQuestion, Game, GameReview
+from .models import Challenge, ChallengeAnalysis, ChallengeInvitee, ChallengePoolPosition, ChallengeQuestion, Game, GameReview, GroupTrialEmail
 from .review import review_fingerprint
+from .weekly_oracle import track_trial_week
 
 QUESTION_COUNT = 5
-SCORING_VERSION = "1"
+SCORING_VERSION = "2"
 POOL_BATCH = 2
 POOL_QUEUE_LIMIT = 24
+REMINDER_LEAD = timedelta(minutes=30)
 SELECTION_LIMIT = 100
 CURSOR_KEY = "chess:challenge:pool-cursor"
 
@@ -63,14 +67,14 @@ def ready_positions(configuration):
 
 
 @transaction.atomic
-def open_challenge(host, *, group=None, room=None, name="", reveal_at=None):
+def open_challenge(host, *, group=None, room=None, name="", reveal_at=None, invitees=(), invitation_key=None):
     configuration = engine_configuration()
     ready = ready_positions(configuration)
     if len(ready) < QUESTION_COUNT:
         return None
     challenge = Challenge.objects.create(
         host=host, group=group, room=room, name=name, reveal_at=reveal_at,
-        scoring_version=SCORING_VERSION, engine_settings=configuration,
+        scoring_version=SCORING_VERSION, engine_settings=configuration, invitation_key=invitation_key,
     )
     questions = [
         ChallengeQuestion(
@@ -81,4 +85,27 @@ def open_challenge(host, *, group=None, room=None, name="", reveal_at=None):
         for number, position in enumerate(SystemRandom().sample(ready, QUESTION_COUNT), start=1)
     ]
     ChallengeQuestion.objects.bulk_create(questions)
+    if invitation_key:
+        track_trial_week(group, reveal_at)
+        ChallengeInvitee.objects.bulk_create(
+            ChallengeInvitee(challenge=challenge, player=player) for player in invitees
+        )
+        opened_at = timezone.now()
+        reminder_at = reveal_at - REMINDER_LEAD
+        jobs = [
+            GroupTrialEmail(
+                group=group, challenge=challenge, recipient=player,
+                kind=GroupTrialEmail.Kind.INVITATION, due_at=opened_at,
+            )
+            for player in invitees if player.pk != host.pk
+        ]
+        if reminder_at > opened_at:
+            jobs.extend(
+                GroupTrialEmail(
+                    group=group, challenge=challenge, recipient=player,
+                    kind=GroupTrialEmail.Kind.REMINDER, due_at=reminder_at,
+                )
+                for player in invitees
+            )
+        GroupTrialEmail.objects.bulk_create(jobs)
     return challenge

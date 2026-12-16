@@ -1,0 +1,40 @@
+<section class="mt-10 scroll-mt-24" id="group-weekly-oracle" data-board-state="{{ weekly_board.state }}" aria-labelledby="weekly-oracle-title">
+  <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-bold" id="weekly-oracle-title">誰是最接近神的玩家</h2>
+      <p class="mt-1 text-sm theme-muted">
+        {% if weekly_board.current %}本週排名{% else %}週排名{% endif %}
+        · {{ weekly_board.starts_on|date:"Y/m/d" }} – {{ weekly_board.ends_on|date:"Y/m/d" }}
+      </p>
+    </div>
+    {% if previous_week %}
+      <a class="text-sm font-semibold theme-accent" href="{% url 'chess:weekly-oracle' group.pk previous_week %}">上一份週榜</a>
+    {% endif %}
+  </div>
+  <div class="card overflow-x-auto rounded-xl px-4">
+    {% if weekly_board.state == 'pending' %}
+      <p class="py-4 theme-muted" role="status">週榜結算中，待所有適用場次完成評分後公布。</p>
+    {% elif weekly_board.standings %}
+      <table class="w-full text-left" aria-labelledby="weekly-oracle-title">
+        <thead><tr class="border-b theme-border text-sm theme-muted">
+          <th class="whitespace-nowrap py-3 pr-3" scope="col">名次</th>
+          <th class="py-3 pr-3" scope="col">玩家</th>
+          <th class="whitespace-nowrap py-3 pr-3" scope="col">平均分</th>
+          <th class="whitespace-nowrap py-3" scope="col">場數</th>
+        </tr></thead>
+        <tbody class="divide-y divide-white/10">
+          {% for row in weekly_board.standings %}
+            <tr>
+              <td class="py-3 pr-3 font-semibold">{{ row.rank }}</td>
+              <td class="break-words py-3 pr-3">{{ row.name }}</td>
+              <td class="weekly-score">{{ row.score }}</td>
+              <td class="weekly-count">{{ row.count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="py-4 theme-muted">這週還沒有已結算的多人神諭試煉。</p>
+    {% endif %}
+  </div>
+</section>

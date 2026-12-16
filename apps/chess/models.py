@@ -190,6 +190,39 @@ class GroupGameShare(models.Model):
         ]
 
 
+class GroupGameComment(models.Model):
+    share = models.ForeignKey(GroupGameShare, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    request_id = models.UUIDField()
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("share", "author", "request_id"), name="group_game_comment_request_unique"),
+        ]
+        indexes = [models.Index(fields=("share", "id"), name="group_game_comment_history_idx")]
+
+
+class GroupChatMessage(models.Model):
+    group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE, related_name="chat_messages")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    request_id = models.UUIDField()
+    text = models.TextField(blank=True)
+    image_key = models.CharField(max_length=140, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("group", "author", "request_id"), name="group_chat_request_unique"),
+        ]
+        indexes = [models.Index(fields=("group", "id"), name="group_chat_history_idx")]
+
+
+class GroupChatImageDeletion(models.Model):
+    image_key = models.CharField(max_length=140, unique=True)
+
+
 class GameReview(models.Model):
     class Status(models.TextChoices):
         QUEUED = "queued", "等待分析"
@@ -223,6 +256,9 @@ class Challenge(models.Model):
     reveal_at = models.DateTimeField(null=True, blank=True)
     scoring_version = models.CharField(max_length=64)
     engine_settings = models.JSONField(default=dict)
+    invitation_key = models.UUIDField(null=True, editable=False)
+    standings = models.JSONField(null=True, editable=False)
+    settled_at = models.DateTimeField(null=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -232,6 +268,63 @@ class Challenge(models.Model):
                 condition=models.Q(group__isnull=True) | models.Q(reveal_at__isnull=False),
                 name="chess_challenge_group_reveal",
             ),
+            models.UniqueConstraint(fields=("group", "host", "invitation_key"), name="group_trial_request_unique"),
+        ]
+
+
+class ChallengeInvitee(models.Model):
+    challenge = models.ForeignKey(Challenge, on_delete=models.CASCADE, related_name="invitees")
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("challenge", "player"), name="group_trial_invitee_unique"),
+        ]
+
+
+class GroupTrialEmail(models.Model):
+    class Kind(models.TextChoices):
+        INVITATION = "invitation"
+        REMINDER = "reminder"
+        WEEKLY = "weekly"
+
+    group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE)
+    challenge = models.ForeignKey(Challenge, null=True, on_delete=models.CASCADE)
+    week_start = models.DateField(null=True)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=10, choices=Kind)
+    due_at = models.DateTimeField(db_index=True)
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    delivery_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    sent = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("challenge", "recipient", "kind"), name="group_trial_mail_unique"),
+            models.UniqueConstraint(fields=("group", "week_start", "recipient"), name="group_weekly_mail_unique"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(challenge__isnull=True, week_start__isnull=False, kind="weekly")
+                    | models.Q(challenge__isnull=False, week_start__isnull=True, kind__in=("invitation", "reminder"))
+                ),
+                name="group_trial_mail_target",
+            ),
+        ]
+
+
+class WeeklyOracleBoard(models.Model):
+    group = models.ForeignKey(RoomGroup, on_delete=models.CASCADE, related_name="oracle_weeks")
+    starts_on = models.DateField()
+    standings = models.JSONField(null=True, editable=False)
+    trial_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("group", "starts_on"), name="weekly_oracle_group_start_unique"),
+        ]
+        indexes = [
+            models.Index(fields=("starts_on",), condition=models.Q(standings__isnull=True), name="weekly_oracle_pending_idx"),
         ]
 
 
@@ -263,7 +356,7 @@ class ChallengeAnswer(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("question", "player"), name="chess_challenge_one_answer"),
-            models.CheckConstraint(condition=models.Q(score__range=(0, 2)), name="chess_challenge_score_range"),
+            models.CheckConstraint(condition=models.Q(score__range=(0, 20)), name="chess_challenge_score_range"),
             models.CheckConstraint(
                 condition=models.Q(score__isnull=True, feedback__isnull=True)
                 | models.Q(score__isnull=False, feedback__isnull=False),

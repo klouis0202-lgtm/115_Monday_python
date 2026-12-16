@@ -32,10 +32,13 @@ class ResendEmailBackend(BaseEmailBackend):
         return sent
 
     def _send(self, message):
+        headers = {"Authorization": f"Bearer {settings.RESEND_API_KEY}"}
+        if idempotency_key := getattr(message, "resend_idempotency_key", None):
+            headers["Idempotency-Key"] = idempotency_key
         try:
             response = requests.post(
                 self.endpoint,
-                headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
+                headers=headers,
                 json=self._payload(message),
                 timeout=settings.EMAIL_TIMEOUT,
                 allow_redirects=False,

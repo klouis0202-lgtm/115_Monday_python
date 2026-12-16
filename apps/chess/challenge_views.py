@@ -1,4 +1,5 @@
 """Authenticated browser entry points for anonymous challenge positions."""
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import chess
@@ -7,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponseNotFound, JsonResponse
 from django.shortcuts import redirect, render
@@ -18,12 +19,15 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
 
+from apps.accounts.display_names import public_display_name
+
 from .board import board_context
 from .challenge_results import answer_result, leaderboard, question_board
+from .challenge_scoring import POINTS_PER_VERSION
 from .challenge_sessions import QUESTION_COUNT, open_challenge
 from .forms import RecordDateFilter
-from .group_membership import groups_for_player
-from .models import Challenge, ChallengeAnswer, Room, RoomGroup
+from .group_membership import group_players, groups_for_player
+from .models import Challenge, ChallengeAnswer, ChallengeInvitee, Room, RoomGroup
 from .tasks import process_chess_challenges
 
 
@@ -119,13 +123,26 @@ def room_trial_create(request, room_id):
     return render(request, "chess/room_trial_create.html", {"room": room, "preparing": True}, status=503)
 
 
+class TrialInviteesField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, player):
+        return public_display_name(player)
+
+
 class GroupChallengeForm(forms.Form):
     name = forms.CharField(label="場次名稱", max_length=100)
+    invitation_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
     reveal_at = forms.DateTimeField(
         label="截止與公布時間（台北時間）",
         input_formats=["%Y-%m-%dT%H:%M"],
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
     )
+    invitees = TrialInviteesField(
+        get_user_model().objects.none(), widget=forms.CheckboxSelectMultiple, label="邀請群組成員",
+    )
+
+    def __init__(self, group, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["invitees"].queryset = group_players(group).select_related("profile").order_by("pk")
 
     def clean_reveal_at(self):
         reveal_at = self.cleaned_data["reveal_at"]
@@ -153,13 +170,15 @@ def challenge_group(request, group_id):
         group = group_for_player(request.user, group_id, lock=posting)
         if group is None:
             return HttpResponseNotFound()
-        form = GroupChallengeForm(request.POST if posting else None)
+        form = GroupChallengeForm(group, request.POST if posting else None)
         if posting:
             if not form.is_valid():
                 status = 400
             else:
                 settings = form.cleaned_data
-                challenge = Challenge.objects.filter(group=group, host=request.user, **settings).first()
+                challenge = Challenge.objects.filter(
+                    group=group, host=request.user, invitation_key=settings["invitation_key"],
+                ).first()
                 if challenge is None:
                     challenge = open_challenge(request.user, group=group, **settings)
                 if challenge:
@@ -168,7 +187,10 @@ def challenge_group(request, group_id):
         if preparing:
             transaction.on_commit(wake_challenge_worker)
         date_filter = RecordDateFilter(request.GET)
-        challenges = visible_trials().filter(group=group).order_by("-created_at")
+        invited = ChallengeInvitee.objects.filter(challenge=OuterRef("pk"), player=request.user)
+        challenges = visible_trials().filter(group=group).filter(
+            Q(invitation_key__isnull=True) | Q(host=request.user) | Exists(invited),
+        ).order_by("-created_at")
         return render(request, "chess/challenge_group.html", {
             "group": group, "form": form, "preparing": preparing,
             "date_filter": date_filter,
@@ -176,7 +198,7 @@ def challenge_group(request, group_id):
         }, status=status)
 
 
-def match_for_player(player, challenge_id, *, lock=False):
+def match_for_player(player, challenge_id, *, lock=False, answering=False):
     matches = visible_trials().filter(public_id=challenge_id)
     challenge = matches.first()
     if challenge is None:
@@ -184,8 +206,12 @@ def match_for_player(player, challenge_id, *, lock=False):
     if challenge.reveal_at is None:
         if challenge.host_id != player.pk:
             return None
-    elif group_for_player(player, challenge.group_id, lock=lock) is None:
-        return None
+    else:
+        if group_for_player(player, challenge.group_id, lock=lock) is None:
+            return None
+        if challenge.invitation_key and (answering or challenge.host_id != player.pk):
+            if not challenge.invitees.filter(player=player).exists():
+                return None
     if lock:
         if challenge.room_id and not Room.objects.visible().select_for_update().filter(pk=challenge.room_id).exists():
             return None
@@ -244,6 +270,10 @@ def challenge_delete(request, challenge_id):
 def render_challenge(request, challenge, *, private_history=False):
     questions = list(challenge.questions.all())
     closed = challenge.reveal_at is not None and timezone.now() >= challenge.reveal_at
+    invited_trial = challenge.invitation_key is not None
+    host_observing = (
+        invited_trial and not private_history and not challenge.invitees.filter(player=request.user).exists()
+    )
     answers = {answer.question_id: answer for answer in ChallengeAnswer.objects.filter(
         question__challenge=challenge, player=request.user,
     )}
@@ -251,11 +281,18 @@ def render_challenge(request, challenge, *, private_history=False):
     number = request.GET.get("question")
     if number:
         active = next((question for question in questions if str(question.number) == number), active)
+    if host_observing:
+        active = None
+    question_points = POINTS_PER_VERSION.get(challenge.scoring_version, POINTS_PER_VERSION["1"])
     context = {
         "challenge_id": challenge.public_id, "answer_count": len(answers), "challenge_label": challenge.name,
         "reveal_at": challenge.reveal_at, "closed": closed,
-        "question_links": [{"number": question.number, "answered": question.pk in answers} for question in questions],
+        "question_links": [] if host_observing else [
+            {"number": question.number, "answered": question.pk in answers} for question in questions
+        ],
         "trial_room_id": challenge.room_id if challenge.host_id == request.user.pk else None,
+        "question_points": question_points, "total_points": QUESTION_COUNT * question_points,
+        "invited_trial": invited_trial, "host_observing": host_observing,
     }
     complete = len(answers) == QUESTION_COUNT
     is_solo = challenge.reveal_at is None
@@ -264,15 +301,21 @@ def render_challenge(request, challenge, *, private_history=False):
         context["revealed"] = True
         context["question"] = {"number": active.number} if active else None
         context["scoring"] = awaiting_score
-        context["total"] = sum(answer.score for answer in answers.values()) if complete and not awaiting_score else None
-        context["incomplete"] = not complete
+        if not host_observing:
+            context["total"] = sum(answer.score for answer in answers.values()) if (
+                (complete or invited_trial) and not awaiting_score
+            ) else None
+            context["incomplete"] = not complete
         if active and (closed or not awaiting_score):
-            result = answer_result(active, answers.get(active.pk), request.GET.get("line"))
+            answer = answers.get(active.pk)
+            result = answer_result(active, answer, request.GET.get("line"))
+            if invited_trial and answer is None and "result" in result:
+                result["result"]["score"] = 0
             result["question"]["legal_moves"] = []
             context.update(result)
         if closed and not private_history:
             context["leaderboard_visible"] = True
-            context["standings"] = leaderboard(challenge)
+            context["standings"] = challenge.standings if invited_trial else leaderboard(challenge)
         return render(request, "chess/challenge_result.html", context)
     display = None
     if active:
@@ -293,7 +336,7 @@ def render_challenge(request, challenge, *, private_history=False):
 def challenge_answer(request, challenge_id, number):
     move_text = request.POST.get("move", "")
     with transaction.atomic():
-        challenge = match_for_player(request.user, challenge_id, lock=True)
+        challenge = match_for_player(request.user, challenge_id, lock=True, answering=True)
         if challenge is None:
             return HttpResponseNotFound()
         question = challenge.questions.filter(number=number).first()

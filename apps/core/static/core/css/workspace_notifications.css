@@ -1,0 +1,16 @@
+.workspace-notification-action {
+  display: block;
+  width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+
+[data-notification-state="read"] .workspace-notification-action {
+  color: #b2b2b2;
+}
+
+.workspace-notification-action[href]:hover,
+.workspace-notification-action[aria-disabled="false"]:hover {
+  text-decoration: underline;
+}

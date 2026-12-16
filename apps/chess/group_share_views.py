@@ -3,15 +3,17 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F
-from django.http import Http404
+from django.http import Http404, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_POST, require_http_methods, require_safe
 
+from apps.accounts.avatars import avatar_response
 from apps.accounts.display_names import public_display_name
 
 from .forms import RecordDateFilter
-from .group_membership import groups_for_player
+from .group_membership import group_players, groups_for_player
 from .models import Game, GroupGameShare, RoomGroup
 from .replay_views import replay_context
 
@@ -94,3 +96,99 @@ def group_game_replay(request, group_id, share_id):
         **replay_context(share.game, include_summary=True),
     }
     return render(request, "chess/group_game_replay.html", context)
+
+
+COMMENT_PAGE_SIZE = 30
+
+
+class CommentPageForm(forms.Form):
+    before = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    after = forms.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+
+    def clean(self):
+        values = super().clean()
+        if values.get("before") and values.get("after"):
+            raise forms.ValidationError("一次只能指定一個留言起點。")
+        return values
+
+
+class CommentForm(forms.Form):
+    text = forms.CharField(max_length=2000)
+    request_id = forms.UUIDField()
+
+
+def comment_item(comment, share, *, avatar_allowed):
+    avatar_url = None
+    profile = getattr(comment.author, "profile", None)
+    if avatar_allowed and profile and profile.avatar_key:
+        avatar_url = reverse("chess:group-game-comment-avatar", args=(share.group_id, share.pk, comment.pk))
+    return {
+        "id": str(comment.pk),
+        "author": public_display_name(comment.author) if comment.author else "已刪除帳號",
+        "text": comment.text,
+        "created_at": comment.created_at.isoformat(),
+        "avatar_url": avatar_url,
+    }
+
+
+@transaction.atomic
+def post_comment(request, group_id, share_id):
+    lock_share_group(request.user, group_id)
+    share = get_object_or_404(active_group_shares(request.user, group_id).only("game_id", "group_id"), pk=share_id)
+    # Lock the source game and its room as well, so record revocation serializes with a post.
+    get_object_or_404(Game.objects.visible().select_for_update().only("pk"), pk=share.game_id)
+    form = CommentForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+    comment, created = share.comments.get_or_create(
+        author=request.user,
+        request_id=form.cleaned_data["request_id"],
+        defaults={"text": form.cleaned_data["text"]},
+    )
+    return JsonResponse(comment_item(comment, share, avatar_allowed=True), status=201 if created else 200)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def group_game_comments(request, group_id, share_id):
+    if request.method == "POST":
+        return post_comment(request, group_id, share_id)
+    share = get_object_or_404(active_group_shares(request.user, group_id).select_related("group"), pk=share_id)
+    form = CommentPageForm(request.GET)
+    if not form.is_valid():
+        return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+    comments = share.comments.select_related("author__profile")
+    after = form.cleaned_data["after"]
+    before = form.cleaned_data["before"]
+    if after:
+        comments = comments.filter(pk__gt=after).order_by("pk")
+    else:
+        if before:
+            comments = comments.filter(pk__lt=before)
+        comments = comments.order_by("-pk")
+    rows = list(comments[:COMMENT_PAGE_SIZE + 1])
+    page = rows[:COMMENT_PAGE_SIZE]
+    if not after:
+        page.reverse()
+    author_ids = {row.author_id for row in page if row.author_id is not None}
+    eligible = set(group_players(share.group).filter(pk__in=author_ids).values_list("pk", flat=True))
+    return JsonResponse({
+        "items": [comment_item(row, share, avatar_allowed=row.author_id in eligible) for row in page],
+        "more": len(rows) > COMMENT_PAGE_SIZE,
+    })
+
+
+@never_cache
+@login_required
+@require_safe
+def group_game_comment_avatar(request, group_id, share_id, comment_id):
+    share = active_group_shares(request.user, group_id).select_related("group").filter(pk=share_id).first()
+    if share is None:
+        return HttpResponseNotFound()
+    comment = share.comments.filter(pk=comment_id, author__in=group_players(share.group)).select_related(
+        "author__profile",
+    ).first()
+    if comment is None:
+        return HttpResponseNotFound()
+    return avatar_response(comment.author)

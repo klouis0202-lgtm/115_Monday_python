@@ -27,6 +27,8 @@ This is task-oriented: it works toward a decision, recommendation, or explicit d
 
 **Input**: Topic after `$spectra-discuss` — design question, problem, change name, architecture decision, or vague idea.
 
+**Prerequisites**: the `spectra` CLI. When `spectra` is not found, check its install location: `%LOCALAPPDATA%\Spectra\spectra.exe` on Windows, `~/.local/bin/spectra` on macOS. When that file runs, use its full path in place of `spectra` for every remaining command, and tell the user once that `spectra` is not on this agent's PATH: fully quitting and reopening the agent (closing its window can leave it running) makes it read the current PATH. When neither runs, report the error and STOP.
+
 ## Write for the reader
 
 The reader is using Spectra for the first time: they know their own project and have not learned this workflow's vocabulary. Every user-visible message is written so that reader can act on it.
@@ -75,6 +77,14 @@ Pull 2-5 keywords from the topic, e.g. `search`, `fuzzy`, `match`.
 ### Step 2: Scout the codebase
 
 Use Grep and Glob to find related source files, not docs/tests. Spend only a few seconds and read up to 5 relevant files.
+
+   **Prior decisions**: run `spectra decisions "<term>" --json` once for each of the 2-5 search terms from the topic or requirement, in parallel.
+
+   **Entry state**: an entry with `superseded` true is no longer in force, and so is an entry named in another returned entry's `unresolvableSupersession` text; say that this reversal's reference failed to resolve. Judge a Non-Goals item (`kind` `nonGoal`) from its own text: a scope limit of its own change leaves later work open, and a reasoned rejection stays in force.
+
+   **Citing and reversing**: cite each relevant entry in force by its `change` and `heading`, with its recorded reason, as evidence in your recommendation or in the proposal or design you write. When the topic, the requirement, or your recommendation would reverse such an entry, name it and its reason and leave reopening to the user; recommend reopening only when its friction justifies that, and build on the reversal, including creating a change for it, only after the user agrees.
+
+   **Query failure**: when the command exits with an error or is unavailable, tell the user that prior decisions were not checked and continue with the remaining steps.
 
 ### Step 3: Pick a mode
 
@@ -198,7 +208,7 @@ Where to capture:
 
 | Insight Type | Where to Capture |
 | --- | --- |
-| New requirement discovered | `docs/spectra/specs/<capability>/spec.md` |
+| New requirement discovered | `docs/spectra/changes/<name>/specs/<capability>/spec.md` |
 | Design decision made | `docs/spectra/changes/<name>/design.md` |
 | Scope changed | `docs/spectra/changes/<name>/proposal.md` |
 | New work identified | `docs/spectra/changes/<name>/tasks.md` |

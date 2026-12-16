@@ -26,7 +26,7 @@ This skill is report-only. It SHALL NOT create, modify, delete, overwrite, refor
 
 **Input**: A change name and optional explicit comparison base revision.
 
-**Prerequisites**: The `spectra` CLI. On command failure, report the error and STOP.
+**Prerequisites**: the `spectra` CLI. When `spectra` is not found, check its install location: `%LOCALAPPDATA%\Spectra\spectra.exe` on Windows, `~/.local/bin/spectra` on macOS. When that file runs, use its full path in place of `spectra` for every remaining command, and tell the user once that `spectra` is not on this agent's PATH: fully quitting and reopening the agent (closing its window can leave it running) makes it read the current PATH. When neither runs, report the error and STOP.
 
 **Steps**
 
@@ -55,7 +55,7 @@ This skill is report-only. It SHALL NOT create, modify, delete, overwrite, refor
 5. **Review four search lenses in order**
 
    These are search lenses, not checklist categories; they SHALL NOT create a quota. Prefer a clean report over filling a category with weak findings.
-   - **Correctness**: logic, edge cases, state transitions, stale data and error paths under realistic inputs.
+   - **Correctness**: logic, edge cases, state transitions, stale data and error paths under realistic inputs; fixes that suppress a symptom while its cause remains: a swallowed error, a special case keyed to a test's input, an added retry or sleep, a default value that masks invalid state, or a disabled check.
    - **Efficiency**: repeated work, blocking, algorithm cost, wasteful IO and process spawning.
    - **Simplification and reuse**: duplication, overlooked helpers, avoidable abstractions and behavior-preserving simplifications.
    - **Convention**: divergence from local naming, boundaries, patterns or generated-output rules that creates maintenance risk.

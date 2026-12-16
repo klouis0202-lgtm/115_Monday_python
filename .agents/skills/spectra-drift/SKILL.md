@@ -22,7 +22,7 @@ Detect drift between a Spectra change and the current codebase state. Reports ti
 
 **Input**: Optionally specify a change name (e.g., `$spectra-drift add-auth`). If omitted, infer from conversation context or auto-select if only one active change exists.
 
-**Prerequisites**: This skill requires the `spectra` CLI. If any `spectra` command fails with "command not found" or similar, report the error and STOP.
+**Prerequisites**: the `spectra` CLI. When `spectra` is not found, check its install location: `%LOCALAPPDATA%\Spectra\spectra.exe` on Windows, `~/.local/bin/spectra` on macOS. When that file runs, use its full path in place of `spectra` for every remaining command, and tell the user once that `spectra` is not on this agent's PATH: fully quitting and reopening the agent (closing its window can leave it running) makes it read the current PATH. When neither runs, report the error and STOP.
 
 **Steps**
 
@@ -98,16 +98,16 @@ Use the active conversation language for user-visible analysis, questions, label
    Present `<rendered recommended_action>` without executing it.
    ```
 
-   Keep technical details below the plain-language conclusion. List broken anchors, blocked tasks, and maybe-resolved tasks only when non-empty. Omit empty technical detail sections entirely. Keep the report short enough to skim; the goal is to help the user decide, not to explain the scoring model.
-
-4. **Validate and present the structured recommendation**
-
    Read only `recommended_action`. Validate that `action_kind` is `apply`, `ingest`, or `archive`; `change_name` is non-empty; and every `flags` entry is a string flag. If validation fails, report the malformed structured action and STOP. Do not fall back to or parse `primary_recommendation`.
 
    Render the action from this canonical mapping, appending `flags` in order:
    - `apply` → `$spectra-apply <change_name> <flags>`
    - `ingest` → `$spectra-ingest <change_name> <flags>`
    - `archive` → `$spectra-archive <change_name> <flags>`
+
+   Keep technical details below the plain-language conclusion. List broken anchors, blocked tasks, and maybe-resolved tasks only when non-empty. Omit empty technical detail sections entirely. Keep the report short enough to skim; the goal is to help the user decide, not to explain the scoring model.
+
+4. **Validate and present the structured recommendation**
 
    Present the rendered action as the recommended next step. Do NOT auto-invoke it. Ask whether the user wants to follow that recommendation or pause; use structured input if available, otherwise ask in plain text and wait for the response. The user or main thread must explicitly start the follow-up workflow.
 

@@ -4,10 +4,15 @@ import logging
 
 import chess
 from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Count, Exists, OuterRef, Sum
+from django.utils import timezone
+
+from apps.accounts.display_names import public_display_name
 
 from .challenge_analysis import request_analysis
 from .gameplay import describe_move
-from .models import ChallengeAnswer
+from .models import Challenge, ChallengeAnswer
 from .review_moments import evaluation_text
 
 logger = logging.getLogger(__name__)
@@ -16,6 +21,7 @@ MAX_SETTLEMENT_BATCH = 20
 FULL_CREDIT_LOSS = 25
 PARTIAL_CREDIT_LOSS = 100
 CLEAR_ADVANTAGE = 100
+POINTS_PER_VERSION = {"1": 2, "2": 20}
 
 
 def _grade(recommended, played):
@@ -35,6 +41,22 @@ def _grade(recommended, played):
     if loss <= PARTIAL_CREDIT_LOSS:
         return 1, "這手比推薦走法損失部分評價。"
     return 0, "這手比推薦走法損失較多評價。"
+
+
+def _grade_v2(recommended, played, *, matches):
+    if matches:
+        return 20, ""
+    if played["kind"] == "mate":
+        if played["side"] == "player":
+            return 19, "這手同樣達成或保住強制將殺。"
+        return 0, "這手讓對手取得強制將殺。"
+    if recommended["kind"] == "mate":
+        if played["cp"] >= CLEAR_ADVANTAGE:
+            return 10, "這手錯過強制將殺，但仍保有明顯優勢。"
+        return 0, "這手錯過強制將殺，且未保有明顯優勢。"
+    loss = max(0, recommended["cp"] - played["cp"])
+    points = max(0, 19 - loss // 5)
+    return points, f"這手相較於首選損失 {loss} 厘兵。"
 
 
 def line_feedback(board, entry):
@@ -63,7 +85,8 @@ def line_feedback(board, entry):
 
 def _settlement(answer):
     question = answer.question
-    if question.challenge.scoring_version != "1":
+    version = question.challenge.scoring_version
+    if version not in POINTS_PER_VERSION:
         raise ValueError("Unsupported scoring version")
     recommended = question.solution[0]
     played = next((entry for entry in question.solution if entry["move"] == answer.move), None)
@@ -84,8 +107,12 @@ def _settlement(answer):
             raise ValueError("Challenge history cannot contain a null move")
     san, played_text = line_feedback(board, played)
     recommendation_san, recommended_text = line_feedback(board, recommended)
-    grade, reason = _grade(recommended["evaluation"], played["evaluation"])
-    if answer.move == recommended["move"]:
+    matches = answer.move == recommended["move"]
+    if version == "2":
+        grade, reason = _grade_v2(recommended["evaluation"], played["evaluation"], matches=matches)
+    else:
+        grade, reason = _grade(recommended["evaluation"], played["evaluation"])
+    if matches:
         comment = f"作答 {san} 與推薦相同。{played_text}"
     else:
         comment = f"作答 {san}。{played_text}推薦 {recommendation_san}。{recommended_text}{reason}"
@@ -117,3 +144,47 @@ def settle_pending_answers(limit=MAX_SETTLEMENT_BATCH):
     else:
         cache.delete(CURSOR_KEY)
     return settled
+
+
+@transaction.atomic
+def _publish_group_trial(pk, cutoff):
+    trial = Challenge.objects.select_for_update().filter(pk=pk, standings__isnull=True).first()
+    if trial is None or trial.group_id is None:
+        return False
+    answers = ChallengeAnswer.objects.filter(question__challenge=trial)
+    if answers.filter(score__isnull=True).exists():
+        return False
+    results = {
+        item["player_id"]: item
+        for item in answers.values("player_id").annotate(total=Sum("score"), answered=Count("pk"))
+    }
+    rows = []
+    for invitee in trial.invitees.select_related("player__profile"):
+        result = results.get(invitee.player_id)
+        rows.append({
+            "player_id": invitee.player_id,
+            "name": public_display_name(invitee.player),
+            "total": result["total"] if result else 0,
+            "answered": result["answered"] if result else 0,
+        })
+    rows.sort(key=lambda row: (-row["total"], row["player_id"]))
+    previous_score = None
+    rank = 0
+    for place, row in enumerate(rows, start=1):
+        if row["total"] != previous_score:
+            rank = place
+            previous_score = row["total"]
+        row["rank"] = rank
+    trial.standings = rows
+    trial.settled_at = cutoff
+    trial.save(update_fields=["standings", "settled_at"])
+    return True
+
+
+def settle_group_trials(*, at=None):
+    cutoff = at if at is not None else timezone.now()
+    pending = ChallengeAnswer.objects.filter(question__challenge=OuterRef("pk"), score__isnull=True)
+    due = Challenge.objects.filter(
+        group__isnull=False, invitation_key__isnull=False, reveal_at__lte=cutoff, standings__isnull=True,
+    ).filter(~Exists(pending)).order_by("reveal_at", "pk").values_list("pk", flat=True)
+    return sum(_publish_group_trial(pk, cutoff) for pk in list(due[:MAX_SETTLEMENT_BATCH]))

@@ -1,5 +1,6 @@
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 import chess
 from django.contrib.auth import get_user_model
@@ -65,7 +66,8 @@ class ChallengePrivacyTest(TestCase):
         self.assertIn("no-store", response.headers["Cache-Control"])
 
     # spectra-scenario: blind-chess-challenges / A host or participant opens a challenge before reveal
-    # spectra-scenario: blind-chess-challenges / A completed challenge is reopened later
+    # spectra-scenario: blind-chess-challenges / The first-ranked move earns full credit in both modes
+    # spectra-scenario: blind-chess-challenges / A previously opened trial retains its version
     def test_source_stays_private_and_challenge_survives_source_deletion(self):
         host = self.clients[self.host]
         opened = host.post(reverse("chess:challenge-start"))
@@ -84,15 +86,17 @@ class ChallengePrivacyTest(TestCase):
         process_chess_challenges.run()
         page = host.get(opened.url, {"question": 1})
         self.assert_anonymous(page)
-        self.assertEqual(page.context["total"], 10)
+        self.assertEqual(page.context["total"], 100)
         self.assertEqual(len(page.context["question_links"]), 5)
 
     # spectra-scenario: blind-chess-challenges / A host or participant opens a challenge before reveal
+    # spectra-scenario: blind-chess-challenges / The first-ranked move earns full credit in both modes
     def test_multiplayer_pages_and_validation_exclude_hidden_data_at_every_stage(self):
         host, member, outsider = (self.clients[player] for player in (self.host, self.member, self.outsider))
         local_cutoff = timezone.localtime(timezone.now() + timedelta(hours=6)).strftime("%Y-%m-%dT%H:%M")
         response = host.post(reverse("chess:challenge-group", args=[self.group.pk]), {
             "name": "Privacy challenge", "reveal_at": local_cutoff,
+            "invitation_key": uuid4(), "invitees": [self.host.pk, self.member.pk],
         })
         self.assertEqual(response.status_code, 302)
         url = response.url
@@ -119,9 +123,11 @@ class ChallengePrivacyTest(TestCase):
         self.assertEqual(host.get(url).context["answer_count"], 5)
 
         with patch("apps.chess.challenge_views.timezone.now", return_value=challenge.reveal_at):
+            with patch("apps.chess.challenge_sessions.refresh_pool"):
+                process_chess_challenges.run()
             for actor in (host, member):
                 after = actor.get(url)
                 self.assert_anonymous(after)
                 self.assertContains(after, 'data-state="ranking-complete"')
-                self.assertEqual(after.context["standings"][0]["total"], 10)
+                self.assertEqual(after.context["standings"][0]["total"], 100)
             self.assertEqual(member.get(url).context["result"]["submitted"], "")
