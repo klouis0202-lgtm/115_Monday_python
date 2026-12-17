@@ -1,0 +1,119 @@
+<section aria-labelledby="setup">
+  <h2 id="setup">棋盤、擺法與行棋順序</h2>
+  <p>棋盤有 8 欄、8 橫列。坐下時右手邊最近的格子是淺色。從白方看，直欄由左到右標為 a 到 h，橫列由近到遠標為 1 到 8。每格用欄和列表示，例如 e4。</p>
+  <p>雙方各有一王、一后、兩車、兩象、兩馬和八兵。后放在與自己顏色相同的格子，白后在 d1、黑后在 d8。白方先走，雙方輪流各走一手，不能跳過回合。棋局的目標是將死對方的王。</p>
+  <figure class="rules-example">
+    <div class="rules-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+    <div class="rules-diagram" aria-hidden="true">
+      <div class="rules-ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="rules-board">
+        <span class="rules-piece rules-black" style="grid-area:1/1">♜</span><span class="rules-piece rules-black" style="grid-area:1/2">♞</span><span class="rules-piece rules-black" style="grid-area:1/3">♝</span><span class="rules-piece rules-black" style="grid-area:1/4">♛</span><span class="rules-piece rules-black" style="grid-area:1/5">♚</span><span class="rules-piece rules-black" style="grid-area:1/6">♝</span><span class="rules-piece rules-black" style="grid-area:1/7">♞</span><span class="rules-piece rules-black" style="grid-area:1/8">♜</span>
+        <span class="rules-piece rules-black" style="grid-area:2/1">♟</span><span class="rules-piece rules-black" style="grid-area:2/2">♟</span><span class="rules-piece rules-black" style="grid-area:2/3">♟</span><span class="rules-piece rules-black" style="grid-area:2/4">♟</span><span class="rules-piece rules-black" style="grid-area:2/5">♟</span><span class="rules-piece rules-black" style="grid-area:2/6">♟</span><span class="rules-piece rules-black" style="grid-area:2/7">♟</span><span class="rules-piece rules-black" style="grid-area:2/8">♟</span>
+        <span class="rules-piece rules-white" style="grid-area:7/1">♟</span><span class="rules-piece rules-white" style="grid-area:7/2">♟</span><span class="rules-piece rules-white" style="grid-area:7/3">♟</span><span class="rules-piece rules-white" style="grid-area:7/4">♟</span><span class="rules-piece rules-white" style="grid-area:7/5">♟</span><span class="rules-piece rules-white" style="grid-area:7/6">♟</span><span class="rules-piece rules-white" style="grid-area:7/7">♟</span><span class="rules-piece rules-white" style="grid-area:7/8">♟</span>
+        <span class="rules-piece rules-white" style="grid-area:8/1">♜</span><span class="rules-piece rules-white" style="grid-area:8/2">♞</span><span class="rules-piece rules-white" style="grid-area:8/3">♝</span><span class="rules-piece rules-white" style="grid-area:8/4">♛</span><span class="rules-piece rules-white" style="grid-area:8/5">♚</span><span class="rules-piece rules-white" style="grid-area:8/6">♝</span><span class="rules-piece rules-white" style="grid-area:8/7">♞</span><span class="rules-piece rules-white" style="grid-area:8/8">♜</span>
+      </div>
+    </div>
+    <figcaption>開局配置。白方在下，a1 為深色，h1 為淺色。雙方底線從 a 到 h 都是車、馬、象、后、王、象、馬、車。白兵排在第 2 橫列，黑兵排在第 7 橫列。</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="moves">
+  <h2 id="moves">棋子的走法、吃子與將軍</h2>
+  <p>一般吃子是移到對方棋子所在的格子，再把對方棋子移出棋盤。棋子不能走到己方棋子所在的格子。車、象、后不能越過其他棋子。</p>
+  <dl>
+    <dt>王</dt><dd>可向任意方向移動一格，但不能走進被攻擊的格子。雙方的王因此不能相鄰。</dd>
+    <dt>后</dt><dd>可沿直線、橫線或斜線走任意格數。</dd>
+    <dt>車</dt><dd>可沿直線或橫線走任意格數。</dd>
+    <dt>象</dt><dd>可沿斜線走任意格數，因此總在同一種顏色的格子上。</dd>
+    <dt>馬</dt><dd>沿一個方向走兩格，再往垂直方向走一格，形成 L 形。馬可以跳過其他棋子。</dd>
+    <dt>兵</dt><dd>直向前走一格，落點須為空格。每個兵第一次走時可直走兩格，前方兩格都要空。吃子時走向前方相鄰斜格。白兵朝第 8 橫列，黑兵朝第 1 橫列，兩方都不能後退。</dd>
+  </dl>
+  <figure class="rules-example">
+    <div class="rules-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+    <div class="rules-diagram" aria-hidden="true">
+      <div class="rules-ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="rules-board">
+        <span class="rules-target" style="grid-area:6/2"></span>
+        <span class="rules-target" style="grid-area:4/2"></span>
+        <span class="rules-target" style="grid-area:7/3"></span>
+        <span class="rules-target" style="grid-area:3/3"></span>
+        <span class="rules-target" style="grid-area:7/5"></span>
+        <span class="rules-target" style="grid-area:3/5"></span>
+        <span class="rules-target" style="grid-area:6/6"></span>
+        <span class="rules-target" style="grid-area:4/6"></span>
+        <span class="rules-piece rules-white" style="grid-area:5/4">♞</span>
+      </div>
+    </div>
+    <figcaption>白馬在 d4。標色的 b3、b5、c2、c6、e2、e6、f3、f5 是馬的八個可能落點。</figcaption>
+  </figure>
+  <p>王被對方攻擊時就是「將軍」。輪到你時，必須用合法的方式解除將軍，例如移開王、吃掉攻擊棋子，或在對方以車、象、后隔空攻擊時用棋子擋住攻擊線。一手棋若讓己方的王受攻擊，就是非法走法。即使對方棋子因為一走就會讓自己的王受攻擊，它仍威脅它原本可攻擊的格子。</p>
+</section>
+
+<section aria-labelledby="special-moves">
+  <h2 id="special-moves">三種特殊走法</h2>
+  <h3>王車易位</h3>
+  <p>王向同方的角落車移動兩格，車越到王的另一側，落在王剛經過的格子，合計一手。王翼易位時王到 g 欄、車到 f 欄。后翼易位時王到 c 欄、車到 d 欄。王與該車都必須從未移動，兩者之間必須全空。王的起點、經過格和落點都不能被對方攻擊。</p>
+  <figure class="rules-example">
+    <div class="rules-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+    <div class="rules-diagram" aria-hidden="true">
+      <div class="rules-ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="rules-board">
+        <span class="rules-target" style="grid-area:8/6"></span>
+        <span class="rules-target" style="grid-area:8/7"></span>
+        <span class="rules-piece rules-black" style="grid-area:1/5">♚</span>
+        <span class="rules-piece rules-white" style="grid-area:8/5">♚</span><span class="rules-piece rules-white" style="grid-area:8/8">♜</span>
+      </div>
+    </div>
+    <figcaption>白方王翼易位前，王在 e1，車在 h1。易位後王到 g1，車到 f1。</figcaption>
+  </figure>
+  <h3>吃過路兵</h3>
+  <p>對方的兵從起始格向前走兩格，若停在己方兵同一橫列的相鄰格，己方的兵可視同對方只走一格，斜走到它剛越過的格子並吃掉它。這個機會只限緊接的下一手，而且吃完後己方的王不能受攻擊。</p>
+  <figure class="rules-example">
+    <div class="rules-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+    <div class="rules-diagram" aria-hidden="true">
+      <div class="rules-ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="rules-board">
+        <span class="rules-target" style="grid-area:3/4"></span>
+        <span class="rules-piece rules-black" style="grid-area:1/8">♚</span>
+        <span class="rules-piece rules-black" style="grid-area:4/4">♟</span><span class="rules-piece rules-white" style="grid-area:4/5">♟</span>
+        <span class="rules-piece rules-white" style="grid-area:8/5">♚</span>
+      </div>
+    </div>
+    <figcaption>黑兵剛從 d7 到 d5。白兵可立即從 e5 斜走到 d6，並移除 d5 的黑兵。</figcaption>
+  </figure>
+  <h3>兵升變</h3>
+  <p>兵走到最遠的底線時，必須在同一手換成同色的后、車、象或馬，包含吃子到達底線的情況。即使同類棋子仍在棋盤上，也可以選擇它，例如升變成第二個后。新棋子立即按它的走法生效。</p>
+  <figure class="rules-example">
+    <div class="rules-files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+    <div class="rules-diagram" aria-hidden="true">
+      <div class="rules-ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+      <div class="rules-board">
+        <span class="rules-target" style="grid-area:1/1"></span>
+        <span class="rules-piece rules-white" style="grid-area:2/1">♟</span>
+        <span class="rules-piece rules-black" style="grid-area:3/8">♚</span>
+        <span class="rules-piece rules-white" style="grid-area:8/5">♚</span>
+      </div>
+    </div>
+    <figcaption>白兵從 a7 走到 a8 時必須立刻升變。選后時，將白兵換成白后。</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="game-end">
+  <h2 id="game-end">勝負與和棋</h2>
+  <dl>
+    <dt>將死</dt><dd>輪走方的王被將軍，而且沒有合法走法可以解除時，攻方立即獲勝。棋局到將死為止，王不會被吃掉。</dd>
+    <dt>認輸</dt><dd>宣告認輸通常立即判負。若對手無論經過任何一連串合法走法都不能將死認輸方的王，立即判和。</dd>
+    <dt>逼和</dt><dd>輪走方沒有任何合法走法，但其王沒有被將軍，棋局立即和棋。</dd>
+    <dt>死局</dt><dd>若雙方都不可能透過任何一連串合法走法將死對手，棋局立即和棋。例如棋盤只剩兩王。判定要看整個局面，即使雙方配合仍無法將死，才算死局。</dd>
+    <dt>協議和棋</dt><dd>雙方各已至少走一手，並於棋局中同意和棋時，棋局結束。正式競賽可另訂限制。</dd>
+    <dt>可宣告和棋</dt><dd>同一局面至少第三次出現，或雙方各走滿 50 手都沒有走兵或吃子，輪走方可以宣告和棋。達成條件的是自己即將走的一手時，可在實際落子前依正式程序宣告。</dd>
+    <dt>自動和棋</dt><dd>相同局面至少出現五次，或雙方各走滿 75 手都沒有走兵或吃子，會自動和棋。若達到 75 手門檻的最後一手同時將死，以將死結果為準。</dd>
+  </dl>
+  <p>重複局面可以不連續。比對時，須是同一方輪走、同種同色棋子位在相同格子，而且雙方可行的棋步相同。王車易位權或吃過路兵機會的差異，都可能使外觀相同的棋盤算作不同局面。</p>
+</section>
+
+<section aria-labelledby="notation">
+  <h2 id="notation">代數記譜怎麼讀</h2>
+  <p>用目標格記錄棋步。在常見的英文記法中，K 是王、Q 是后、R 是車、B 是象、N 是馬。兵走到 e4 寫成 <code>e4</code>，馬走到 f3 寫成 <code>Nf3</code>。吃子常用 <code>x</code>，例如象吃到 e5 寫成 <code>Bxe5</code>，兵吃子還要標原本的欄，例如 <code>exd6</code>。</p>
+  <p>若兩個同類棋子都能走到同一格，補起點的欄或列，必要時兩者都寫，例如 <code>Nbd2</code> 指 b 欄的馬走到 d2。易位寫作 <code>0-0</code> 或 <code>0-0-0</code>，升變常寫作 <code>a8=Q</code>，將軍用 <code>+</code>，將死常用 <code>#</code>。每個回合通常先列白方的棋步，再列黑方的棋步，例如 <code>1. e4 e5 2. Nf3</code>。</p>
+</section>

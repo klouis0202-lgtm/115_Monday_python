@@ -14,6 +14,7 @@
   const moves = document.getElementById('review-key-moves');
   const readOnly = review.dataset.readonly === 'true';
   const replayUrl = review.dataset.replayUrl;
+  const sharedBoard = readOnly ? document.getElementById('replay-board') : null;
   const sides = review.dataset.perspective === 'white'
     ? {player: '白方', opponent: '黑方'} : {player: readOnly ? '分享者' : '你方', opponent: '電腦'};
   const csrf = review.querySelector('[name=csrfmiddlewaretoken]')?.value;
@@ -29,6 +30,7 @@
   let active = true;
   let requested = false;
   let retryOnOpen = true;
+  let jumpingToReplay = false;
 
   function openReview() {
     review.showModal();
@@ -122,12 +124,22 @@
     moves.replaceChildren(...keyMoves.map(move => {
       const entry = document.createElement('li');
       entry.id = `review-move-${move.index}`;
-      const linksToReplay = replayUrl && Number.isInteger(move.index) && move.index > 0;
-      const title = document.createElement(linksToReplay ? 'a' : 'strong');
+      const hasPly = Number.isInteger(move.index) && move.index > 0;
+      const linksToReplay = hasPly && replayUrl;
+      const sharedJump = hasPly && sharedBoard && move.index <= Number(sharedBoard.dataset.replayLastPly);
+      const title = document.createElement(linksToReplay ? 'a' : sharedJump ? 'button' : 'strong');
       title.textContent = `${moveNotation(move)} · ${move.side === 'white' ? '白方' : '黑方'} · ${moveLabels[move.kind]}`;
       if (linksToReplay) {
         title.className = 'review-replay-link';
         title.setAttribute('href', `${replayUrl}?ply=${move.index}#replay-board`);
+      } else if (sharedJump) {
+        title.type = 'button';
+        title.className = 'review-replay-link';
+        title.addEventListener('click', () => {
+          jumpingToReplay = true;
+          review.close();
+          sharedBoard.dispatchEvent(new CustomEvent('replay-jump', {detail: move.index}));
+        });
       }
       const fact = document.createElement('p');
       fact.textContent = move.fact;
@@ -203,7 +215,10 @@
     openReview();
     if (readOnly) loadReview();
   });
-  review.addEventListener('close', () => openButton.focus());
+  review.addEventListener('close', () => {
+    if (!jumpingToReplay) openButton.focus();
+    jumpingToReplay = false;
+  });
   retry?.addEventListener('click', () => loadReview('POST'));
   chart.addEventListener('pointermove', event => {
     if (!latest || !geometry) return;

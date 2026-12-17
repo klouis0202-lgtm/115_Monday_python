@@ -111,6 +111,8 @@
   let playingComputerMove = false;
   let reloadForComputer = false;
   let reloadForAnalysis = false;
+  const analysisToggle = document.getElementById('analysis-toggle');
+  const analysisPanel = document.getElementById('analysis-panel');
   const analysisStatus = document.getElementById('analysis-status');
   const analysisRetry = document.getElementById('analysis-retry');
   const analysisResult = document.getElementById('analysis-result');
@@ -118,6 +120,15 @@
   const analysisMoveDescription = document.getElementById('analysis-move-description');
   const analysisScore = document.getElementById('analysis-score');
   const analysisCandidates = document.getElementById('analysis-candidates');
+  const adviceKey = `chessoracle:advice:${board.dataset.engineAnalysis}`;
+  let adviceVisible = !analysisToggle;
+  if (analysisToggle) {
+    try {
+      adviceVisible = sessionStorage.getItem(adviceKey) === 'shown';
+    } catch (_) {
+      // The button still works on this page when storage is unavailable.
+    }
+  }
   const pawnScore = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero', useGrouping: false,
   });
@@ -135,6 +146,15 @@
       analysisMoveDescription.textContent = '';
       analysisScore.textContent = '';
     }
+  }
+
+  function renderAdviceToggle() {
+    analysisToggle.textContent = adviceVisible ? '隱藏 Stockfish 建議' : '顯示 Stockfish 建議';
+    analysisToggle.setAttribute('aria-expanded', String(adviceVisible));
+    analysisPanel.hidden = !adviceVisible;
+    if (!adviceVisible) return;
+    if (computerTurn) analysisStatus.textContent = '電腦落子後將更新建議。';
+    else if (!token) analysisStatus.textContent = '等待引擎就緒。';
   }
 
   function formatScore(result) {
@@ -185,7 +205,7 @@
   }
 
   async function analysePosition() {
-    if (pageHidden || !gameOngoing || computerTurn || !token) return;
+    if (!adviceVisible || pageHidden || !gameOngoing || computerTurn || !token) return;
     clearAnalysis();
     const request = analysisRequest;
     const fen = board.dataset.fen;
@@ -197,12 +217,12 @@
         body: JSON.stringify({token, fen}),
       });
       const result = await response.json();
-      if (request !== analysisRequest) return;
+      if (request !== analysisRequest || fen !== board.dataset.fen) return;
       if (!response.ok) {
         showAnalysisFailure(result.error);
         return;
       }
-      if (fen !== board.dataset.fen || result.fen !== fen) {
+      if (result.fen !== fen) {
         showAnalysisFailure('stale_position');
         return;
       }
@@ -223,7 +243,7 @@
       analysisResult.hidden = false;
       analysisStatus.textContent = '';
     } catch (_) {
-      if (request === analysisRequest) showAnalysisFailure();
+      if (request === analysisRequest && fen === board.dataset.fen) showAnalysisFailure();
     }
   }
 
@@ -280,7 +300,7 @@
     clearAnalysis();
     retry.hidden = true;
     engineStatus.textContent = 'Stockfish 啟動中…';
-    if (!computerTurn) analysisStatus.textContent = '等待引擎就緒。';
+    if (adviceVisible && !computerTurn) analysisStatus.textContent = '等待引擎就緒。';
     try {
       const response = await fetch(board.dataset.engineStart, {method: 'POST', headers: {'X-CSRFToken': csrf}});
       if (!response.ok) throw new Error();
@@ -303,7 +323,7 @@
           clearAnalysis();
           resetEngineConnection();
           engineStatus.textContent = 'Stockfish 連線中斷';
-          if (!computerTurn) analysisStatus.textContent = '引擎連線已失效，暫時無法分析。';
+          if (adviceVisible && !computerTurn) analysisStatus.textContent = '引擎連線已失效，暫時無法分析。';
           retry.hidden = false;
         }
       }, 15000);
@@ -312,7 +332,7 @@
     } catch (_) {
       if (pageHidden) return;
       engineStatus.textContent = 'Stockfish 啟動失敗';
-      if (!computerTurn) analysisStatus.textContent = '引擎尚未就緒，暫時無法分析。';
+      if (adviceVisible && !computerTurn) analysisStatus.textContent = '引擎尚未就緒，暫時無法分析。';
       retry.hidden = false;
     } finally {
       startingEngine = false;
@@ -333,10 +353,29 @@
     else startEngine();
   });
   analysisRetry?.addEventListener('click', () => {
+    if (!adviceVisible) return;
     if (reloadForAnalysis) location.reload();
     else if (token) analysePosition();
     else startEngine();
   });
+  if (analysisToggle) {
+    analysisToggle.addEventListener('click', () => {
+      adviceVisible = !adviceVisible;
+      try {
+        sessionStorage.setItem(adviceKey, adviceVisible ? 'shown' : 'hidden');
+      } catch (_) {
+        // Keep the new preference in memory for this page.
+      }
+      if (!adviceVisible) {
+        clearAnalysis();
+        analysisStatus.textContent = '';
+      }
+      renderAdviceToggle();
+      analysePosition();
+    });
+    renderAdviceToggle();
+    analysisToggle.hidden = false;
+  }
   if (engineEnabled) {
     window.addEventListener('pagehide', () => {
       pageHidden = true;

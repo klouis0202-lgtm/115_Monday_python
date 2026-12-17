@@ -4,7 +4,7 @@ const {join} = require('node:path');
 const test = require('node:test');
 const {runInNewContext} = require('node:vm');
 
-function replayPage(orientation = 'white', initialPly = 0) {
+function replayPage(orientation = 'white', initialPly = 0, record = {}) {
   const cells = Array.from({length: 64}, () => {
     const piece = {};
     return {dataset: {coordinate: 'a1'}, querySelector: () => piece, setAttribute() {}, piece};
@@ -27,10 +27,11 @@ function replayPage(orientation = 'white', initialPly = 0) {
       ],
       symbols: {p: '♟'},
       names: {p: '兵'},
+      ...record,
     })},
-    'replay-board': {querySelectorAll: () => cells, scrollIntoView() {}},
+    'replay-board': Object.assign(new EventTarget(), {dataset: {}, querySelectorAll: () => cells, scrollIntoView() {}}),
     'replay-controls': {querySelectorAll: () => actions, hidden: true},
-    'replay-position': {},
+    'replay-position': {focus() { elements.activeElement = this; }},
   };
   const event = {
     dataset: {replayPly: '2'},
@@ -65,6 +66,135 @@ test('replay navigates in both directions and clamps to the recorded positions',
   first.click();
   assert.equal(previous.disabled, true);
   assert.equal(cells[48].piece.textContent, '♟');
+});
+
+const reviewScript = readFileSync(join(__dirname, 'static/chess/js/game_review.js'), 'utf8');
+const opening = {
+  positions: [
+    {fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR', move: ''},
+    {fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR', move: '1. e4'},
+    {fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR', move: '1… e5'},
+    {fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R', move: '2. Nf3'},
+    {fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R', move: '2… Nc6'},
+  ],
+  symbols: {n: '♞', p: '♟'},
+  names: {n: '馬', p: '兵'},
+};
+
+function reviewElement(tagName) {
+  return Object.assign(new EventTarget(), {
+    tagName, children: [], clientWidth: 340,
+    click() { this.dispatchEvent(new Event('click')); },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this[name] = String(value); },
+  });
+}
+
+async function loadSharedReview(elements, keyMoves, state = 'complete') {
+  const createElement = tagName => reviewElement(tagName);
+  const review = Object.assign(createElement('dialog'), {
+    dataset: {url: '/chess/group/7/shared-games/13/review/', readonly: 'true', perspective: 'white'},
+    open: false,
+    querySelector() { return null; },
+    showModal() { this.open = true; },
+    close() {
+      this.open = false;
+      queueMicrotask(() => this.dispatchEvent(new Event('close')));
+    },
+  });
+  const opener = Object.assign(createElement('button'), {
+    focus() { elements.activeElement = this; },
+  });
+  elements['game-review'] = review;
+  elements['open-game-review'] = opener;
+  const requests = [];
+  const document = {
+    getElementById(id) {
+      if (id === 'replay-board' || id === 'review-retry') return elements[id] ?? null;
+      return elements[id] ??= createElement();
+    },
+    createElement,
+    createElementNS: (_namespace, name) => createElement(name),
+  };
+  runInNewContext(reviewScript, {
+    document,
+    CustomEvent,
+    fetch(url, {method}) {
+      requests.push({url, method});
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({state, points: [], key_moves: keyMoves}),
+      });
+    },
+    clearTimeout,
+    setTimeout() {},
+    ResizeObserver: class { observe() {} },
+    window: new EventTarget(),
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  opener.click();
+  await new Promise(resolve => setImmediate(resolve));
+  const titles = elements['review-key-moves'].children.map(entry => entry.children[0]);
+  return {review, titles, requests};
+}
+
+const knightMove = {index: 3, round: 2, side: 'white', san: 'Nf3', kind: 'blunder', fact: '分析文字'};
+
+// spectra-scenario: group-shared-games / A group member jumps from analysis to a position
+// spectra-scenario: group-shared-games / A group member jumps from analysis to a position / Jump to White's second move
+test('a shared review key move closes the dialog and focuses the resulting board position', async () => {
+  const page = replayPage('white', 0, opening);
+  page.event.dataset.replayPly = '3';
+  const {review, titles, requests} = await loadSharedReview(page.elements, [knightMove]);
+  const [title] = titles;
+  const pieceAt = coordinate => page.cells.find(cell => cell.dataset.coordinate === coordinate).piece.textContent;
+
+  assert.equal(review.open, true);
+  assert.equal(title.tagName, 'button');
+  title.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(review.open, false);
+  assert.equal(page.elements.activeElement, page.status);
+  assert.match(page.status.textContent, /2\. Nf3/);
+  assert.equal(page.event['aria-current'], 'step');
+  assert.equal(pieceAt('f3'), '♞');
+  assert.equal(pieceAt('g1'), '');
+  page.previous.click();
+  assert.match(page.status.textContent, /1… e5/);
+  assert.equal(pieceAt('g1'), '♞');
+  assert.equal(pieceAt('f3'), '');
+  page.next.click();
+  assert.equal(pieceAt('f3'), '♞');
+  assert.ok(requests.length > 0);
+  assert.ok(requests.every(request => request.method === 'GET' && request.url.endsWith('/review/')));
+});
+
+// spectra-scenario: group-shared-games / A review contains an unavailable position
+test('a missing replay or an invalid key move index leaves a readable, non-actionable entry', async () => {
+  const {titles: unavailable} = await loadSharedReview({}, [knightMove]);
+  assert.equal(unavailable[0].tagName, 'strong');
+  assert.match(unavailable[0].textContent, /Nf3/);
+
+  const page = replayPage('white', 2, opening);
+  const {titles} = await loadSharedReview(page.elements,
+    [0, -1, 5, 2.5, '3', undefined].map(index => ({...knightMove, index})));
+  assert.ok(titles.every(title => title.tagName === 'strong'));
+  assert.match(page.status.textContent, /1… e5/);
+});
+
+// spectra-scenario: group-shared-games / Analysis is unavailable
+test('unavailable analysis reports its state and leaves shared replay navigation available', async () => {
+  for (const state of ['idle', 'queued', 'running', 'disabled', 'retry']) {
+    const page = replayPage();
+    const {requests} = await loadSharedReview(page.elements, [], state);
+    const status = page.elements['review-status'];
+    assert.equal(status.hidden, false, state);
+    assert.ok(status.textContent, state);
+    assert.ok(requests.every(request => request.method === 'GET'), state);
+    page.next.click();
+    assert.match(page.status.textContent, /1\. a3/);
+  }
 });
 
 test('the saved black viewpoint still places pieces on the recorded coordinates', () => {

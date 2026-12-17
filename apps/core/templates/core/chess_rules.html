@@ -1,0 +1,56 @@
+{% extends "core/base.html" %}
+
+{% block title %}西洋棋規則講解｜ChessOracle{% endblock %}
+{% block extra_head %}
+  {% include "partials/palette.html" %}
+  <style>
+    body{margin:0;min-height:100vh;font-family:system-ui,"Microsoft JhengHei",sans-serif;line-height:1.75}
+    .rules-page{max-width:55rem;margin-inline:auto;padding:clamp(1.25rem,5vw,3.5rem) clamp(1rem,5vw,2rem)}
+    .rules-page a{color:var(--blue);text-underline-offset:.2em}
+    .rules-page h1{margin-block:1rem;font:600 clamp(2rem,6vw,3.5rem)/1.25 "Noto Serif TC","Songti TC",serif}
+    .rules-index{padding:1rem 1.25rem;border:1px solid var(--line);border-radius:.5rem;background:var(--white)}
+    .rules-index h2{margin:0 0 .5rem;font-size:1.125rem}
+    .rules-index ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.3rem 1rem;margin:0;padding-inline-start:1.25rem}
+    .rules-index a{display:inline-block;padding-block:.2rem}
+    .rules-page section{margin-top:2.5rem}
+    .rules-page h2,.rules-page h3{line-height:1.4}
+    .rules-page h2[id]{scroll-margin-top:1rem}
+    .rules-page footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--line)}
+    .rules-page dt{color:var(--ink);font-weight:650}
+    .rules-page dd{margin:0 0 .75rem;color:var(--muted)}
+    .rules-page code{color:var(--blue)}
+    .rules-example{max-width:22rem;margin:1.25rem 0 1.5rem;color:var(--muted)}
+    .rules-diagram{display:grid;grid-template-columns:1.5rem minmax(0,1fr)}
+    .rules-files,.rules-ranks{display:grid;place-items:center;font: .8rem/1 monospace}
+    .rules-files{grid-template-columns:repeat(8,1fr);margin:0 0 .35rem 1.5rem}
+    .rules-ranks{grid-template-rows:repeat(8,1fr)}
+    .rules-board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);aspect-ratio:1;background:conic-gradient(#79638f 25%,#c4b5d8 0 50%,#79638f 0 75%,#c4b5d8 0) 0 0/25% 25%;border:1px solid var(--line);container-type:inline-size}
+    .rules-piece{display:grid;place-items:center;z-index:1;font:clamp(1rem,6vw,2rem)/1 "Segoe UI Symbol","DejaVu Sans",sans-serif;font-size:10cqi}
+    .rules-white{color:#fffef6;text-shadow:0 1px 2px #1b1224,1px 0 2px #1b1224}
+    .rules-black{color:#21172e}
+    .rules-target{box-shadow:inset 0 0 0 3px #432077;background:#e6c9ff80}
+    .rules-example figcaption{margin-top:.6rem;font-size:.9rem}
+  </style>
+{% endblock %}
+
+{% block content %}
+<main class="rules-page" id="main">
+  <a href="{% url 'core:home' %}"><span aria-hidden="true">← </span>返回首頁</a>
+  <h1>西洋棋規則講解</h1>
+  <nav class="rules-index" aria-label="規則目錄">
+    <h2>目錄</h2>
+    <ul>
+      <li><a href="#setup">棋盤與擺法</a></li>
+      <li><a href="#moves">棋子走法與將軍</a></li>
+      <li><a href="#special-moves">三種特殊走法</a></li>
+      <li><a href="#game-end">勝負與和棋</a></li>
+      <li><a href="#notation">代數記譜</a></li>
+      <li><a href="#competition">正式競賽規則</a></li>
+      <li><a href="#references">官方規則與附錄</a></li>
+    </ul>
+  </nav>
+  {% include "core/partials/chess_rules_basics.html" %}
+  {% include "core/partials/chess_rules_competition.html" %}
+  <footer><a href="{% url 'core:home' %}">返回首頁</a></footer>
+</main>
+{% endblock %}

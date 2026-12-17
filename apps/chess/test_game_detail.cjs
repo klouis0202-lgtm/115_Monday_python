@@ -22,7 +22,7 @@ function element(properties = {}) {
   };
 }
 
-function openGame(mode, respond, startEngine = () => new Promise(() => {}), position = {}) {
+function openGame(mode, respond, startEngine = () => new Promise(() => {}), position = {}, storage = tabStorage()) {
   const square = (coordinate, piece = '') => element({
     dataset: {coordinate},
     querySelector: () => ({textContent: piece}),
@@ -47,12 +47,14 @@ function openGame(mode, respond, startEngine = () => new Promise(() => {}), posi
   function find(id) {
     if (mode === 'manual' && engineElements.test(id)) return null;
     if (id === 'analysis-candidates' && mode !== 'both') return null;
+    if (id === 'analysis-toggle' && (mode !== 'computer' || board.dataset.gameStatus !== 'ongoing')) return null;
     if (!elements.has(id)) elements.set(id, element({hidden: true, classList: {toggle() {}}}));
     return elements.get(id);
   }
   runInNewContext(script, {
     document: {getElementById: find, querySelector: () => ({value: 'token'}), createElement: () => element()},
     window,
+    sessionStorage: storage,
     history: {replaceState() {}},
     setInterval() {},
     clearInterval() {},
@@ -142,6 +144,14 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const success = data => ({ok: true, json: async () => data});
 const ready = async () => success({token: 'lease'});
 
+function tabStorage() {
+  const values = new Map();
+  return {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+}
+
 // spectra-scenario: stockfish-position-analysis / Analyze when opening an ongoing game
 // spectra-scenario: stockfish-position-analysis / Analyze when opening an ongoing game / Open an existing game after e4
 // spectra-scenario: stockfish-position-analysis / Analyze after a move
@@ -212,11 +222,168 @@ test('a finished game does not request an engine search', async () => {
   assert.deepEqual(game.find('analysis-candidates').children, []);
 });
 
-// spectra-scenario: stockfish-position-analysis / Open a computer game on the player's turn
-test('a computer game displays the single analysis result on the player turn', async () => {
-  const game = openGame('computer', () => success({fen: 'starting-position', san: 'e4', centipawn: 18}), ready);
+// spectra-scenario: stockfish-position-analysis / Open a computer game with advice hidden
+test('a computer game boots with advice hidden and accepts a legal player move', async () => {
+  const game = openGame('computer', () => success({status: 'ongoing'}), ready);
   await flush();
+  assert.equal(game.find('analysis-toggle').hidden, false);
+  assert.equal(game.find('analysis-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(game.find('analysis-panel').hidden, true);
+  assert.deepEqual(game.requests.map(({url}) => url), ['/engine/start']);
+  await game.click('e2');
+  await game.click('e4');
+  assert.equal(game.reloads(), 1);
+});
+
+// spectra-scenario: stockfish-position-analysis / Toggle advice during the player's turn
+test('showing advice requests one move for the saved position and hiding clears it', async () => {
+  const explanation = '白方的兵從 e2 走到 e4。';
+  const game = openGame('computer', () => success({
+    fen: 'starting-position', san: 'e4', centipawn: 18, move_description: explanation,
+  }), ready);
+  await flush();
+  const toggle = game.find('analysis-toggle');
+  toggle.emit('click');
+  await flush();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(game.find('analysis-panel').hidden, false);
+  assert.equal(JSON.parse(game.requests[1].options.body).fen, 'starting-position');
   assert.equal(game.find('analysis-result').hidden, false);
   assert.equal(game.find('analysis-move').textContent, 'e4');
   assert.equal(game.find('analysis-score').textContent, '+0.18');
+  assert.equal(game.find('analysis-move-description').textContent, explanation);
+  toggle.emit('click');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(game.find('analysis-panel').hidden, true);
+  assert.equal(game.find('analysis-result').hidden, true);
+  assert.equal(game.find('analysis-move').textContent, '');
+  assert.equal(game.find('analysis-score').textContent, '');
+  assert.equal(game.find('analysis-move-description').textContent, '');
+  assert.equal(game.find('analysis-retry').hidden, true);
+  assert.equal(game.find('analysis-status').textContent, '');
+  assert.deepEqual(game.requests.map(({url}) => url), ['/engine/start', '/analysis']);
+});
+
+// spectra-scenario: stockfish-position-analysis / Toggle advice during the computer's turn
+// spectra-scenario: stockfish-position-analysis / Toggle advice during the computer's turn / Enable advice while playing Black
+// spectra-scenario: stockfish-position-analysis / Keep independent advice choices per game
+test('enabling advice during the computer opening persists only for that game', async () => {
+  const storage = tabStorage();
+  const afterE4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  let move;
+  const game = openGame('computer', () => new Promise(resolve => { move = resolve; }), ready, {
+    computerTurn: 'true', computerMove: '/computer', playerColor: 'black',
+  }, storage);
+  await flush();
+  game.find('analysis-toggle').emit('click');
+  assert.equal(game.find('analysis-toggle').getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(game.requests.map(({url}) => url), ['/engine/start', '/computer']);
+  move(success({status: 'ongoing', fen: afterE4}));
+  await flush();
+  assert.equal(game.reloads(), 1);
+
+  const next = openGame('computer', () => success({fen: afterE4, san: 'c5', centipawn: 12}), ready, {
+    fen: afterE4, playerColor: 'black',
+  }, storage);
+  await flush();
+  assert.equal(next.find('analysis-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(JSON.parse(next.requests[1].options.body).fen, afterE4);
+  assert.equal(next.find('analysis-move').textContent, 'c5');
+
+  const other = openGame('computer', undefined, ready, {engineAnalysis: '/other/analysis'}, storage);
+  await flush();
+  assert.equal(other.find('analysis-toggle').getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(other.requests.map(({url}) => url), ['/engine/start']);
+});
+
+test('blocked tab storage allows toggling on the current page and defaults to hidden after reload', async () => {
+  const blocked = {
+    getItem() { throw new Error('storage blocked'); },
+    setItem() { throw new Error('storage blocked'); },
+  };
+  const game = openGame('computer', () => success({fen: 'starting-position', san: 'e4', centipawn: 18}), ready, {}, blocked);
+  await flush();
+  game.find('analysis-toggle').emit('click');
+  await flush();
+  assert.equal(game.find('analysis-result').hidden, false);
+
+  const next = openGame('computer', undefined, ready, {}, blocked);
+  await flush();
+  assert.equal(next.find('analysis-toggle').getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(next.requests.map(({url}) => url), ['/engine/start']);
+});
+
+// spectra-scenario: stockfish-position-analysis / An earlier response arrives after hiding or changing position
+test('late advice stays cleared when hidden and cannot overwrite a newer result', async () => {
+  const complete = [];
+  const game = openGame('computer', () => new Promise(resolve => complete.push(resolve)), ready);
+  await flush();
+  const toggle = game.find('analysis-toggle');
+  const result = game.find('analysis-result');
+  const status = game.find('analysis-status');
+  const retry = game.find('analysis-retry');
+
+  toggle.emit('click');
+  assert.notEqual(status.textContent, '');
+  toggle.emit('click');
+  assert.equal(status.textContent, '');
+  complete[0](success({fen: 'starting-position', san: 'e4', centipawn: 20}));
+  await flush();
+  assert.equal(result.hidden, true);
+  assert.equal(status.textContent, '');
+  assert.equal(retry.hidden, true);
+
+  toggle.emit('click');
+  toggle.emit('click');
+  toggle.emit('click');
+  complete[2](success({fen: 'starting-position', san: 'd4', centipawn: 18}));
+  await flush();
+  complete[1]({ok: false, json: async () => ({error: 'analysis_busy'})});
+  await flush();
+  assert.equal(result.hidden, false);
+  assert.equal(game.find('analysis-move').textContent, 'd4');
+  assert.equal(status.textContent, '');
+  assert.equal(retry.hidden, true);
+});
+
+// spectra-scenario: stockfish-position-analysis / An earlier response arrives after hiding or changing position
+test('an advice response for the pre-move position is ignored after a player move', async () => {
+  let complete;
+  const game = openGame('computer', url => url === '/analysis'
+    ? new Promise(resolve => { complete = resolve; })
+    : success({status: 'ongoing', fen: 'after-e4'}), ready);
+  await flush();
+  game.find('analysis-toggle').emit('click');
+  await game.click('e2');
+  await game.click('e4');
+  assert.equal(game.reloads(), 1);
+  const status = game.find('analysis-status');
+  const statusBeforeResponse = status.textContent;
+  complete(success({fen: 'starting-position', san: 'd4', centipawn: 18}));
+  await flush();
+  assert.equal(game.find('analysis-result').hidden, true);
+  assert.equal(game.find('analysis-retry').hidden, true);
+  assert.equal(status.textContent, statusBeforeResponse);
+});
+
+// spectra-scenario: stockfish-position-analysis / Toggle advice during the player's turn
+test('a failed visible suggestion can be retried for the current position', async () => {
+  const replies = [
+    {ok: false, json: async () => ({error: 'analysis_busy'})},
+    success({fen: 'starting-position', san: 'e4', centipawn: 18}),
+  ];
+  const game = openGame('computer', () => replies.shift(), ready);
+  await flush();
+  game.find('analysis-toggle').emit('click');
+  await flush();
+  const retry = game.find('analysis-retry');
+  assert.equal(retry.hidden, false);
+  assert.equal(game.find('analysis-result').hidden, true);
+  retry.emit('click');
+  await flush();
+  assert.equal(retry.hidden, true);
+  assert.equal(game.find('analysis-result').hidden, false);
+  assert.equal(game.find('analysis-move').textContent, 'e4');
+  assert.deepEqual(game.requests.slice(1).map(({options}) => JSON.parse(options.body).fen),
+    ['starting-position', 'starting-position']);
 });

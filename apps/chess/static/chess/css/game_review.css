@@ -25,4 +25,5 @@
 .review-moves li:target { background: #30203f; }
 .review-moves p { font-size: 13px; }
 .review-replay-link { color: var(--blue); font-weight: 600; text-decoration: underline; }
+button.review-replay-link { border: 0; padding: 0; background: transparent; text-align: start; }
 .review-engine-note { color: var(--muted); }

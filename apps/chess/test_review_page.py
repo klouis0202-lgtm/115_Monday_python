@@ -23,6 +23,7 @@ class ReviewPageTest(TestCase):
         return self.client.get(reverse('chess:game-detail', args=[game.pk]))
 
     # spectra-scenario: post-game-computer-review / Finished game opens while evaluation is pending
+    # spectra-scenario: stockfish-position-analysis / Finished game
     def test_finished_game_shows_result_before_review(self):
         response = self.open_page(mode='computer', status='finished', result='0-1', player_color='black')
         self.assertContains(response, '黑方勝')
@@ -30,6 +31,7 @@ class ReviewPageTest(TestCase):
         self.assertContains(response, 'id="game-review"')
         self.assertContains(response, '<dialog class="panel review"')
         self.assertContains(response, 'id="open-game-review"')
+        self.assertNotContains(response, 'id="analysis-toggle"')
         self.assertContains(response, 'id="review-key-section"')
         page = response.content.decode()
         self.assertLess(page.index('黑方勝'), page.index('id="game-review"'))

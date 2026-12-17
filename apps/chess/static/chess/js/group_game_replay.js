@@ -41,6 +41,15 @@
     render();
   }
 
+  board.addEventListener('replay-jump', event => {
+    const ply = event.detail;
+    if (!Number.isInteger(ply) || ply < 1 || ply > last) return;
+    showPosition(ply);
+    board.scrollIntoView({block: 'nearest'});
+    status.tabIndex = -1;
+    status.focus({preventScroll: true});
+  });
+  board.dataset.replayLastPly = String(last);
   buttons.forEach(button => button.addEventListener('click', () => {
     const target = {first: 0, previous: index - 1, next: index + 1, last};
     showPosition(target[button.dataset.replayStep]);

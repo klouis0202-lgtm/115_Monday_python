@@ -8,7 +8,7 @@ Provide Stockfish analysis of the current position while the player controls bot
 
 ### Requirement: Analyze the current position
 
-In control-both-sides games, the system SHALL automatically analyze the saved current position once the engine is ready and after each successful move. The board sidebar SHALL show up to three distinct legal candidate moves for the side to move, in Stockfish rank order, using standard chess notation and showing each candidate's projected White-perspective evaluation. The first row SHALL be identified as the Stockfish best move and SHALL retain its Traditional Chinese move explanation. When only one or two legal moves exist, successful analysis SHALL display that number of candidates. In computer games, the system SHALL provide live analysis in the board sidebar during the player's turn, including after the computer's move, and SHALL display a single best legal move in standard chess notation with its White-perspective evaluation. Live analysis SHALL NOT play any suggested move. During the computer's turn, the existing computer move flow SHALL play at the configured strength and the sidebar SHALL NOT show a recommendation for the computer's position. Manual games SHALL have no live analysis.
+In control-both-sides games, the system SHALL automatically analyze the saved current position once the engine is ready and after each successful move. The board sidebar SHALL show up to three distinct legal candidate moves for the side to move, in Stockfish rank order, using standard chess notation and showing each candidate's projected White-perspective evaluation. The first row SHALL be identified as the Stockfish best move and SHALL retain its Traditional Chinese move explanation. When only one or two legal moves exist, successful analysis SHALL display that number of candidates. In an ongoing computer game, the page SHALL provide a keyboard-operable control to show or hide Stockfish advice at any turn. Advice SHALL be hidden by default and the setting SHALL persist for that game across moves and reloads in the same tab when tab storage is available. While advice is enabled, the page SHALL request live analysis during the player's turn when the engine is ready, including after the computer's move, and display a single best legal move in standard chess notation with its White-perspective evaluation and Traditional Chinese explanation. While advice is hidden, the page SHALL initiate no new suggestion requests, display no suggestion, evaluation, explanation, progress, or retry state, and ignore outstanding suggestion responses. If tab storage is unavailable, the control SHALL work for the current page and the default SHALL apply on reload. Live analysis SHALL NOT play any suggested move. During the computer's turn, the existing computer move flow SHALL play at the configured strength and the sidebar SHALL NOT show a recommendation for the computer's position. Manual games SHALL have no live analysis.
 
 #### Scenario: Analyze when opening an ongoing game
 
@@ -46,22 +46,42 @@ In control-both-sides games, the system SHALL automatically analyze the saved cu
 
 - **WHEN** the saved game is finished
 - **THEN** the page displays that live analysis is unavailable and displays no candidate or best move
+- **AND** a finished computer game has no live advice toggle and its post-game review remains available through the existing flow
 
-#### Scenario: Open a computer game on the player's turn
+#### Scenario: Open a computer game with advice hidden
 
-- **WHEN** the owner opens an ongoing computer game on the player's turn and the engine becomes ready
-- **THEN** the sidebar shows one suggested move and its evaluation for the saved position
+- **GIVEN** the tab has no saved advice setting for the game
+- **WHEN** the owner opens an ongoing computer game and reaches the player's turn
+- **THEN** the advice control offers to show advice and the page sends no live suggestion request
+- **AND** the player can make a legal move
 
-#### Scenario: A computer move returns the turn to the player
+#### Scenario: Toggle advice during the player's turn
 
-- **WHEN** the computer plays a move and the game remains ongoing
-- **THEN** the sidebar shows one suggested move and its evaluation for the resulting saved position during the player's turn
+- **WHEN** the owner selects show advice during their turn and the engine is ready
+- **THEN** the page requests advice for the saved position and successful analysis shows a single legal recommendation, its evaluation, and its explanation
+- **AND** selecting hide immediately clears the advice and its analysis status without making a move
 
-##### Example: The player chooses Black
+#### Scenario: Toggle advice during the computer's turn
+
+- **WHEN** the owner changes the advice setting while the computer is to move
+- **THEN** Stockfish plays the computer's move at the saved strength without requesting advice for the computer's side
+- **AND** after the resulting reload, the player's turn uses the selected setting
+
+##### Example: Enable advice while playing Black
 
 - **GIVEN** the player chose Black and the computer is about to make White's opening move
-- **WHEN** the computer's opening move is saved
-- **THEN** the sidebar analyzes the resulting position and shows a legal Black move with a White-perspective evaluation
+- **WHEN** the player enables advice and Stockfish plays e4
+- **THEN** the reloaded page requests advice for Black in the saved position after e4 and shows a legal Black recommendation upon success
+
+#### Scenario: An earlier response arrives after hiding or changing position
+
+- **WHEN** an outstanding suggestion returns after the player hides advice, leaves the position, or requests a newer suggestion
+- **THEN** the old response does not update the recommendation, progress, or failure state on the page
+
+#### Scenario: Keep independent advice choices per game
+
+- **WHEN** the owner shows advice for one ongoing computer game, reloads it, and opens a second computer game with no saved preference
+- **THEN** advice remains enabled for the first game and is hidden by default for the second
 
 #### Scenario: Open an ongoing manual game
 
@@ -70,18 +90,27 @@ In control-both-sides games, the system SHALL automatically analyze the saved cu
 
 
 <!-- @trace
-source: both-sides-move-predictions
-updated: 2026-12-16
+source: chess-replay-hints-and-rules
+updated: 2026-12-17
 code:
-  - apps/chess/engine.py
-  - apps/chess/gameplay.py
-  - apps/chess/static/chess/css/game_detail.css
+  - apps/chess/static/chess/css/game_review.css
   - apps/chess/static/chess/js/game_detail.js
+  - apps/chess/static/chess/js/game_review.js
+  - apps/chess/static/chess/js/group_game_replay.js
   - apps/chess/templates/chess/game_detail.html
+  - apps/chess/templates/chess/group_game_replay.html
+  - apps/chess/templates/chess/partials/replay_board.html
+  - apps/core/templates/core/chess_rules.html
+  - apps/core/templates/core/home.html
+  - apps/core/templates/core/partials/chess_rules_basics.html
+  - apps/core/templates/core/partials/chess_rules_competition.html
+  - apps/core/urls.py
 tests:
-  - apps/chess/test_analysis.py
-  - apps/chess/test_engine.py
+  - apps/chess/test_computer_moves.py
   - apps/chess/test_game_detail.cjs
+  - apps/chess/test_group_game_replay.cjs
+  - apps/chess/test_review_page.py
+  - apps/core/test_chess_rules.py
 -->
 
 ---

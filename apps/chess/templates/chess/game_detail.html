@@ -7,7 +7,7 @@
 {% include 'partials/oracle_temple.html' %}
 <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_detail.css' 'dc13116a6e28' %}">
 <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
-{% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'c332227b3685' %}">{% endif %}
+{% if show_game_review %}<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' '6e95939a3524' %}">{% endif %}
 {% include 'partials/palette.html' %}
 </head>
 <body class="oracle-temple">
@@ -63,7 +63,11 @@
 <h2>棋局分析</h2>
 <p id="engine-status" role="status"{% if board_error or game.status != 'ongoing' %} hidden{% endif %}>Stockfish 啟動中…</p>
 <button id="engine-retry" type="button" hidden>{% if computer_turn %}重試電腦走棋{% else %}重新啟動引擎{% endif %}</button>
-<p id="analysis-status" role="status">{% if game.status == 'finished' %}對局已結束，沒有建議走法。{% elif board_error or game.status != 'ongoing' %}這個局面無法分析。{% elif computer_turn %}電腦落子後將更新局面分析。{% else %}等待引擎就緒。{% endif %}</p>
+{% if game.mode == 'computer' and game.status == 'ongoing' and not board_error %}
+<button class="outline" id="analysis-toggle" type="button" aria-controls="analysis-panel" aria-expanded="false" hidden>顯示 Stockfish 建議</button>
+{% endif %}
+<div id="analysis-panel"{% if game.mode == 'computer' and game.status == 'ongoing' and not board_error %} hidden{% endif %}>
+<p id="analysis-status" role="status">{% if game.status == 'finished' %}對局已結束，沒有建議走法。{% elif board_error or game.status != 'ongoing' %}這個局面無法分析。{% elif game.mode == 'both' %}等待引擎就緒。{% endif %}</p>
 <button id="analysis-retry" type="button" hidden>重試分析</button>
 {% if game.mode == 'both' %}
 <div class="temple-scroll">
@@ -79,6 +83,7 @@
 <div><dt>局面評分（白方視角）</dt><dd id="analysis-score"></dd></div>
 </dl>
 {% endif %}
+</div>
 </section>
 {% endif %}
 </aside></div>
@@ -89,7 +94,7 @@
 <details class="fen"><summary>查看局面資料（FEN）</summary><code>{{ game.current_fen }}</code></details>
 <p class="footer">ChessOracle · 看見棋盤之外的下一步。</p>
 </main>
-<script src="{% versioned_chess_asset 'chess/js/game_detail.js' 'e269cd161455' %}"></script>
-{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'cdc099e0916e' %}" defer></script>{% endif %}
+<script src="{% versioned_chess_asset 'chess/js/game_detail.js' '044093a72c4d' %}"></script>
+{% if show_game_review %}<script src="{% versioned_chess_asset 'chess/js/game_review.js' '9fbb3073522b' %}" defer></script>{% endif %}
 </body>
 </html>

@@ -2,7 +2,7 @@
 {% load chess_assets %}
 {% block title %}{{ game.name }}｜共享棋譜｜ChessOracle{% endblock %}
 {% block replay_head %}
-<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' 'c332227b3685' %}">
+<link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/game_review.css' '6e95939a3524' %}">
 <link rel="stylesheet" href="{% versioned_chess_asset 'chess/css/group_comments.css' 'group-comments-2' %}">
 {% endblock %}
 {% block replay_back %}<a class="back" href="{% url 'chess:group-shared-games' share.group_id %}">← 共享棋譜</a>{% endblock %}
@@ -20,6 +20,6 @@
 </div>
 {% endblock %}
 {% block replay_scripts %}
-<script src="{% versioned_chess_asset 'chess/js/game_review.js' 'cdc099e0916e' %}" defer></script>
+<script src="{% versioned_chess_asset 'chess/js/game_review.js' '9fbb3073522b' %}" defer></script>
 <script src="{% versioned_chess_asset 'chess/js/group_comments.js' 'group-comments-2' %}" defer></script>
 {% endblock %}
