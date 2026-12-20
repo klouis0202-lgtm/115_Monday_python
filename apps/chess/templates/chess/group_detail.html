@@ -79,7 +79,6 @@
       {% endfor %}
     </ul>
   </section>
-  {% if is_group_admin %}
   {% if group.join_code %}
     <div class="mt-6 flex flex-wrap items-end gap-3">
       <label class="grid gap-1">群組代碼
@@ -89,6 +88,7 @@
       <span data-copy-status role="status" class="text-sm theme-muted"></span>
     </div>
   {% endif %}
+  {% if is_group_admin %}
   <section id="group-applications" class="mt-8 scroll-mt-40" aria-labelledby="group-applications-title">
     <h2 id="group-applications-title" class="text-xl font-bold">待審核的加入申請</h2>
     <ul class="mt-3 space-y-3">
@@ -120,8 +120,8 @@
 <script src="{% static 'chess/js/room_list.js' %}" defer></script>
 <script src="{% static 'chess/js/group_chat.js' %}" defer></script>
 <script src="{% static 'chess/js/group_home.js' %}" defer></script>
+<script src="{% static 'chess/js/group_code.js' %}" defer></script>
 {% if is_group_admin %}
 <script src="{% static 'chess/js/room_delete.js' %}" defer></script>
-<script src="{% static 'chess/js/group_code.js' %}" defer></script>
 {% endif %}
 {% endblock %}

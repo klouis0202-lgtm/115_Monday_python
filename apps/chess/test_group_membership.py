@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import DatabaseError, IntegrityError, transaction
+from django.templatetags.static import static
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -199,7 +200,10 @@ class GroupApplicationTests(TestCase):
         self.assertNotContains(self.client.get(self.url, {"q": "unmatched"}), detail)
         member_page = self.client.get(detail)
         self.assertContains(member_page, self.group.name)
-        self.assertNotContains(member_page, self.group.join_code)
+        self.assertContains(member_page, f'id="group-code" readonly value="{self.group.join_code}"')
+        self.assertContains(member_page, "data-copy-group-code")
+        self.assertContains(member_page, f'src="{static("chess/js/group_code.js")}"')
+        self.assertNotContains(member_page, 'id="group-applications"')
         self.assertNotContains(member_page, room.name)
         rooms = self.client.get(reverse("chess:group-room-list-data", args=[self.group.pk]))
         self.assertEqual(rooms.status_code, 200)
