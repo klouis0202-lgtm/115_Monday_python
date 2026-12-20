@@ -1,4 +1,4 @@
-{% load static %}
+{% load static primary_navigation %}
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -20,14 +20,15 @@
 @media(max-width:767px){.hero-actions{margin-top:24px}.hero-actions .button{padding-inline:17px}}
 </style>
 {% include 'partials/palette.html' %}
-{% if user.is_authenticated %}<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">{% endif %}
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 </head>
 <body>
 <a class="skip" href="#main">跳至主要內容</a>
 <header class="header{% if user.is_authenticated %} signed-in-header{% endif %}">
   <div class="container header-inner">
     {% include "core/partials/brand.html" with variant="home" %}
-    <nav aria-label="主要導覽"><a class="nav-link" href="#features">核心功能</a><a class="nav-link" href="#start">如何開始</a><a class="button small" href="{% url 'account_login' %}">開始分析 <span aria-hidden="true">→</span></a></nav>
+    {% primary_navigation %}
+    <nav class="home-section-links" aria-label="首頁導覽"><a class="nav-link" href="#features">核心功能</a><a class="nav-link" href="#start">如何開始</a><a class="button small" href="{% url 'account_login' %}">開始分析 <span aria-hidden="true">→</span></a></nav>
     {% include "core/partials/account_actions.html" %}
   </div>
 </header>

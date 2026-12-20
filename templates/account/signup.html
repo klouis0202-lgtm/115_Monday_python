@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="zh-Hant">
   <head>
@@ -5,11 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>註冊｜ChessOracle</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
   {% include 'chess/partials/dark_theme.html' %}
 {% include 'partials/palette.html' %}
 {% include 'partials/oracle_temple.html' %}
 </head>
   <body class="min-h-screen oracle-temple">
+    {% include "core/partials/account_header.html" %}
     <main class="mx-auto flex min-h-screen max-w-md items-center px-6 py-12">
       <section class="temple-heading w-full">
         <a href="{% url 'chess:room-list' %}" class="text-sm font-bold theme-accent">

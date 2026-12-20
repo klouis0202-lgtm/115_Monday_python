@@ -1,4 +1,4 @@
-{% load account_login socialaccount %}
+{% load account_login socialaccount static primary_navigation %}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -10,10 +10,15 @@
 .social-divider{display:flex;align-items:center;gap:12px;margin:23px 0;color:var(--muted);font-size:12px}.social-divider:before,.social-divider:after{content:"";height:1px;flex:1;background:var(--line)}.google-button{width:100%;min-height:51px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid #afa0c55c;border-radius:9px;background:#ffffff0a;color:#f5f1ff;font-weight:600;font-size:14px;cursor:pointer;transition:background .2s,border-color .2s}.google-button:hover{background:#ffffff14;border-color:#c4a0ff80}.google-icon{width:20px;height:20px;flex:none}
 </style>
 {% include 'partials/palette.html' %}
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 </head>
 <body>
 <div class="shell">
-<header class="header">{% include "core/partials/brand.html" with variant="login" %}<a class="back" href="{% url 'core:home' %}">← 返回首頁</a></header>
+<header class="header login-header">
+  {% include "core/partials/brand.html" with variant="login" %}
+  {% primary_navigation %}
+  <a class="back" href="{% url 'core:home' %}">← 返回首頁</a>
+</header>
 <main>
 <section class="intro" aria-labelledby="brand-title"><div class="eyebrow"><span class="dot" aria-hidden="true"></span>你的西洋棋分析空間</div><h1 id="brand-title">每一步思考，<br><span>都有更深的可能。</span></h1><p>回到你的棋盤，整理對局與練習，<br>從每一次選擇，看見下一步。</p><div class="visual" aria-hidden="true"><div class="orb"></div><span class="chess-piece">♞</span><span class="cross c1">＋</span><span class="cross c2">＋</span><span class="mini-caption">CHESS / ORACLE</span></div><div class="features"><span>個人房間</span><span>對局紀錄</span><span>群組管理</span></div></section>
 <section class="card" aria-labelledby="login-title"><div class="card-heading"><h2 id="login-title">歡迎回來</h2><span class="index">01 / 登入</span></div><p class="card-description">登入 ChessOracle，繼續你的棋局旅程。</p>

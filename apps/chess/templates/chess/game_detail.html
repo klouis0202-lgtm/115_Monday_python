@@ -1,4 +1,4 @@
-{% load chess_assets static %}
+{% load chess_assets static primary_navigation %}
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -14,6 +14,7 @@
 <header class="header signed-in-header">
   <div class="wrap">
     {% include "core/partials/brand.html" with variant="game" %}
+    {% primary_navigation %}
     <a class="back" href="{% url 'chess:room-detail' room.id %}">← 返回分析房間</a>
     {% include "core/partials/account_actions.html" %}
   </div>

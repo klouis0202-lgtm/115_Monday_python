@@ -1,12 +1,14 @@
+{% load static %}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}ChessOracle{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'core/css/navigation.css' %}">
 {% block extra_head %}{% endblock %}
 </head>
 <body{% block body_attributes %}{% endblock %}>
-{% block navigation %}{% endblock %}
+{% block navigation %}{% include "core/partials/workspace_header.html" %}{% endblock %}
 {% block content %}{% endblock %}
 {% block extra_body %}{% endblock %}
 </body>

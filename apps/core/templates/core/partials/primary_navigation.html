@@ -1,0 +1,5 @@
+<nav class="site-primary-navigation" aria-label="主要功能">
+  {% for route, label, section in destinations %}
+    <a href="{% url route %}"{% if section == current_section %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -1,4 +1,4 @@
-{% load chess_assets static %}
+{% load chess_assets static primary_navigation %}
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -14,6 +14,7 @@
 <header class="header signed-in-header">
   <div class="wrap">
     {% include "core/partials/brand.html" with variant="game" %}
+    {% primary_navigation %}
     {% block replay_back %}<a class="back" href="{% url 'chess:game-detail' game.pk %}">← 返回對局</a>{% endblock %}
     {% include "core/partials/account_actions.html" %}
   </div>

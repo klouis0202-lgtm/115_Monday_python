@@ -1,4 +1,4 @@
-{% load chess_assets static %}
+{% load chess_assets static primary_navigation %}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -17,7 +17,7 @@
   <header class="header signed-in-header">
     <div class="wrap">
       {% include "core/partials/brand.html" with variant="game" %}
-      <a class="trial-home-link" href="{% url 'chess:challenge-home' %}">神諭試煉</a>
+      {% primary_navigation %}
       {% include "core/partials/account_actions.html" %}
     </div>
   </header>

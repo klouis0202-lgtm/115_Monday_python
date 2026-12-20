@@ -12,7 +12,7 @@
 {% include 'partials/oracle_temple.html' %}
 </head>
   <body class="min-h-screen oracle-temple">
-    {% if user.is_authenticated %}{% include "core/partials/account_header.html" %}{% endif %}
+    {% include "core/partials/account_header.html" %}
     <main class="mx-auto flex min-h-screen max-w-md items-center px-6 py-12">
       <section class="temple-heading w-full">
         <a href="{% url 'chess:room-list' %}" class="text-sm font-bold theme-accent">
