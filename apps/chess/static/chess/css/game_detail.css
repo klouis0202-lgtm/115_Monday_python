@@ -160,6 +160,26 @@
   --blue: var(--temple-gold);
 }
 
+#chess-board .square[data-legal-target]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+#chess-board .square[data-legal-target="move"]::after {
+  width: 24%;
+  aspect-ratio: 1;
+  border: .12rem solid #442c59;
+  border-radius: 50%;
+  background: #442c59;
+}
+
+#chess-board .square[data-legal-target="capture"]::after {
+  inset: 2px;
+  border: .2rem solid #442c59;
+  border-radius: .2rem;
+}
+
 @media (max-width: 31.25rem) {
   .oracle-temple .wrap {
     width: calc(100% - 1.75rem);

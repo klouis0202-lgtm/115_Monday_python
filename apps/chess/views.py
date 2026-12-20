@@ -24,7 +24,7 @@ from .group_membership import (
     submit_group_application,
 )
 from .models import Game, GroupApplication, Room, RoomGroup, new_group_code, new_room_code
-from .board import board_context
+from .board import board_context, saved_board
 from .review import is_review_eligible
 from .room_cache import invalidate_room_lists, room_list_key, room_list_version
 from .weekly_oracle_views import current_week_context
@@ -230,6 +230,15 @@ class GameDetailView(LoginRequiredMixin, View):
             game.mode == Game.Mode.COMPUTER and game.status == Game.Status.ONGOING
             and not context["board_error"] and context["turn_color"] != game.player_color
         )
+        context["legal_moves"] = []
+        if game.status == Game.Status.ONGOING and not (context["board_error"] or context["computer_turn"]):
+            try:
+                position = saved_board(game)
+            except (TypeError, ValueError):
+                pass
+            else:
+                if position.is_valid():
+                    context["legal_moves"] = [move.uci() for move in position.legal_moves]
         context["show_game_review"] = is_review_eligible(game)
         if game.status == Game.Status.FINISHED:
             context["share_groups"] = groups_for_player(request.user)

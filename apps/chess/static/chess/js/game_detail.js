@@ -7,10 +7,46 @@
   const computerTurn = board.dataset.computerTurn === 'true';
   const gameOngoing = board.dataset.gameStatus === 'ongoing';
   const engineEnabled = Boolean(board.dataset.engineStart);
+  const cells = new Map(Array.from(board.children, cell => [cell.dataset.coordinate, cell]));
+  const movesFrom = new Map();
+  const markedCells = new Map();
+  for (const move of JSON.parse(document.getElementById('game-legal-moves').textContent)) {
+    const origin = move.slice(0, 2);
+    if (!movesFrom.has(origin)) movesFrom.set(origin, []);
+    movesFrom.get(origin).push(move);
+  }
   flip.hidden = false;
   let selected = null;
   let busy = false;
   const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+  function clearSelection() {
+    selected?.setAttribute('aria-pressed', 'false');
+    selected = null;
+    for (const [cell, label] of markedCells) {
+      delete cell.dataset.legalTarget;
+      cell.setAttribute('aria-label', label);
+    }
+    markedCells.clear();
+  }
+
+  function selectPiece(cell, moves) {
+    clearSelection();
+    selected = cell;
+    cell.setAttribute('aria-pressed', 'true');
+    selection.textContent = cell.getAttribute('aria-label');
+    for (const move of moves) {
+      const target = cells.get(move.slice(2, 4));
+      if (!target || markedCells.has(target)) continue;
+      const label = target.getAttribute('aria-label');
+      // Among legal moves, a pawn moving diagonally to an empty square is en passant.
+      const enPassant = cell.dataset.piece.toLowerCase() === 'p' && move[0] !== move[2] && !target.dataset.piece;
+      const capture = Boolean(target.dataset.piece) || enPassant;
+      markedCells.set(target, label);
+      target.dataset.legalTarget = capture ? 'capture' : 'move';
+      target.setAttribute('aria-label', label + (capture ? '，可吃子' : '，可移動'));
+    }
+  }
 
   function refreshGame(result) {
     clearAnalysis();
@@ -44,6 +80,7 @@
 
   async function send(url, payload) {
     busy = true;
+    clearSelection();
     warning.textContent = '';
     const messages = {
       invalid_move: '這步不符合西洋棋規則，請重新選擇走法。',
@@ -59,6 +96,7 @@
         refreshGame(result);
         return;
       }
+      if (['stale_position', 'wrong_turn', 'game_finished'].includes(result?.error)) movesFrom.clear();
       warning.textContent = messages[result?.error] || '暫時無法完成操作，請重試。';
     } catch {
       warning.textContent = '暫時無法完成操作，請重試。';
@@ -73,29 +111,39 @@
       if (computerTurn && gameOngoing) warning.textContent = '輪到電腦走棋，請稍候。';
       return;
     }
+    if (cell === selected) {
+      clearSelection();
+      warning.textContent = '';
+      return;
+    }
+    const to = cell.dataset.coordinate;
+    if (movesFrom.has(to)) {
+      selectPiece(cell, movesFrom.get(to));
+      warning.textContent = '';
+      return;
+    }
     if (!selected) {
-      selected = cell;
-      cell.setAttribute('aria-pressed', 'true');
       selection.textContent = cell.getAttribute('aria-label');
       return;
     }
     const from = selected.dataset.coordinate;
-    selected.setAttribute('aria-pressed', 'false');
-    const piece = selected.querySelector('.piece').textContent;
-    selected = null;
-    const to = cell.dataset.coordinate;
-    if (from === to) return;
-    let promotion = '';
-    if ((piece === '♟' || piece === '♙') && (to.endsWith('8') || to.endsWith('1'))) {
+    const destination = from + to;
+    const choices = movesFrom.get(from).filter(move => move.startsWith(destination));
+    if (!choices.length) {
+      warning.textContent = '這步不符合西洋棋規則，請重新選擇走法。';
+      return;
+    }
+    let move = choices[0];
+    if (move.length === 5) {
       const choice = prompt('升變為 q（后）、r（車）、b（象）或 n（馬）', 'q');
       if (choice === null) return;
-      promotion = choice.trim().toLowerCase();
-      if (!['q', 'r', 'b', 'n'].includes(promotion)) {
+      move = destination + choice.trim().toLowerCase();
+      if (!choices.includes(move)) {
         warning.textContent = '請選擇后、車、象或馬來升變。';
         return;
       }
     }
-    await send(board.dataset.moveUrl, {move: from + to + promotion, fen: board.dataset.fen});
+    await send(board.dataset.moveUrl, {move, fen: board.dataset.fen});
   });
   document.getElementById('claim-draw').addEventListener('click', async event => {
     if (busy) return;

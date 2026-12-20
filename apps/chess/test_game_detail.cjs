@@ -22,12 +22,17 @@ function element(properties = {}) {
   };
 }
 
-function openGame(mode, respond, startEngine = () => new Promise(() => {}), position = {}, storage = tabStorage()) {
-  const square = (coordinate, piece = '') => element({
-    dataset: {coordinate},
-    querySelector: () => ({textContent: piece}),
-  });
-  const squares = [square('e2', '♙'), square('e7', '♟'), square('e5'), square('e4')];
+function openGame(mode, respond, startEngine = () => new Promise(() => {}), position = {}, storage = tabStorage(), options = {}) {
+  const square = (coordinate, piece = '') => {
+    const cell = element({dataset: {coordinate, piece}});
+    cell.setAttribute('aria-label', coordinate);
+    return cell;
+  };
+  const squares = [
+    square('e2', 'P'), square('d2', 'P'), square('e7', 'p'), square('e3'), square('d3'),
+    square('e5', options.enPassant ? 'P' : ''), square('e4'), square('d6'), square('e6'),
+    square('a7', 'P'), square('a8'),
+  ];
   const board = element({
     dataset: {
       gameMode: mode, gameStatus: 'ongoing', moveUrl: '/move', fen: 'starting-position',
@@ -37,9 +42,13 @@ function openGame(mode, respond, startEngine = () => new Promise(() => {}), posi
     },
     contains: cell => squares.includes(cell),
     children: squares,
-    appendChild() {},
+    appendChild(cell) { squares.push(...squares.splice(squares.indexOf(cell), 1)); },
   });
-  const elements = new Map([['chess-board', board]]);
+  const legalMoves = options.moves ?? (position.fen?.includes(' b ') ? ['e7e5'] : ['e2e3', 'e2e4', 'd2d3']);
+  const elements = new Map([
+    ['chess-board', board],
+    ['game-legal-moves', {textContent: JSON.stringify(legalMoves)}],
+  ]);
   const engineElements = /^(engine-|analysis-)/;
   const requests = [];
   const window = element();
@@ -55,6 +64,7 @@ function openGame(mode, respond, startEngine = () => new Promise(() => {}), posi
     document: {getElementById: find, querySelector: () => ({value: 'token'}), createElement: () => element()},
     window,
     sessionStorage: storage,
+    prompt: options.prompt,
     history: {replaceState() {}},
     setInterval() {},
     clearInterval() {},
@@ -66,6 +76,10 @@ function openGame(mode, respond, startEngine = () => new Promise(() => {}), posi
   });
   return {
     board, find, requests, window, reloads: () => reloads,
+    targets() {
+      return Object.fromEntries(squares.filter(cell => cell.dataset.legalTarget)
+        .map(cell => [cell.dataset.coordinate, cell.dataset.legalTarget]));
+    },
     click(coordinate) {
       return board.emit('click', {target: {closest: () => squares.find(cell => cell.dataset.coordinate === coordinate)}});
     },
@@ -109,35 +123,89 @@ test('an engine startup failure shows retry and does not block legal manual move
 
 // spectra-scenario: two-sided-chess-play / Illegal or stale move
 // spectra-scenario: two-sided-chess-play / Illegal or stale move / An illegal opening move in each mode
-test('all modes show a separate warning for e2 to e5 and allow a legal retry', async () => {
+// spectra-scenario: legal-move-targets / Select an opening pawn in each mode
+// spectra-scenario: legal-move-targets / Change, cancel, or preserve a selection
+test('all modes show only legal destinations and retain selection on an illegal destination', async () => {
   for (const mode of ['both', 'computer', 'manual']) {
-    const game = openGame(mode, (_url, options) => {
-      const {move} = JSON.parse(options.body);
-      return move === 'e2e5'
-        ? {ok: false, json: async () => ({error: 'invalid_move'})}
-        : {ok: true, json: async () => ({status: 'ongoing'})};
-    });
+    const game = openGame(mode, () => success({status: 'ongoing'}));
     await game.click('e2');
+    assert.deepEqual(game.targets(), {e3: 'move', e4: 'move'});
+    const e3 = game.board.children.find(cell => cell.dataset.coordinate === 'e3');
+    assert.match(e3.getAttribute('aria-label'), /可移動/);
     const coordinateMessage = game.find('selection').textContent;
     await game.click('e5');
+    assert.equal(game.requests.some(({url}) => url === '/move'), false);
     assert.match(game.find('move-warning').textContent, /不符合西洋棋規則/);
     assert.equal(game.find('selection').textContent, coordinateMessage);
-    assert.equal(game.reloads(), 0);
+    assert.deepEqual(game.targets(), {e3: 'move', e4: 'move'});
+    await game.click('d2');
+    assert.deepEqual(game.targets(), {d3: 'move'});
+    assert.equal(e3.getAttribute('aria-label'), 'e3');
+    await game.click('d2');
+    assert.deepEqual(game.targets(), {});
     await game.click('e2');
     await game.click('e4');
+    assert.deepEqual(game.targets(), {});
     assert.equal(game.find('move-warning').textContent, '');
     assert.equal(game.reloads(), 1);
   }
 });
 
+// spectra-scenario: legal-move-targets / Flip or update the board
 test('stale position and computer turn have different warnings', async () => {
   for (const [code, message] of [['stale_position', /局面已變更/], ['wrong_turn', /輪到電腦/]]) {
     const game = openGame('computer', () => ({ok: false, json: async () => ({error: code})}));
     await game.click('e2');
-    await game.click('e5');
+    await game.click('e4');
     assert.match(game.find('move-warning').textContent, message);
     assert.equal(game.reloads(), 0);
+    await game.click('e2');
+    assert.deepEqual(game.targets(), {});
   }
+});
+
+// spectra-scenario: legal-move-targets / No piece can be selected
+test('only an eligible origin in an active player turn can show destinations', async () => {
+  for (const position of [{computerTurn: 'true'}, {gameStatus: 'finished'}]) {
+    const game = openGame('computer', undefined, undefined, position);
+    await game.click('e2');
+    assert.deepEqual(game.targets(), {});
+  }
+  const game = openGame('manual');
+  for (const coordinate of ['e3', 'e7', 'a7']) {
+    await game.click(coordinate);
+    assert.deepEqual(game.targets(), {});
+    assert.notEqual(game.board.children.find(cell => cell.dataset.coordinate === coordinate)
+      .getAttribute('aria-pressed'), 'true');
+  }
+});
+
+// spectra-scenario: legal-move-targets / Apply special moves and king safety
+// spectra-scenario: legal-move-targets / Flip or update the board
+test('an en passant capture stays marked at the same coordinate when the board flips', async () => {
+  const game = openGame('manual', undefined, undefined, {}, undefined,
+    {enPassant: true, moves: ['e5e6', 'e5d6']});
+  await game.click('e5');
+  assert.deepEqual(game.targets(), {d6: 'capture', e6: 'move'});
+  const d6 = game.board.children.find(cell => cell.dataset.coordinate === 'd6');
+  assert.match(d6.getAttribute('aria-label'), /可吃子/);
+  game.find('flip-board').emit('click');
+  assert.deepEqual(game.targets(), {d6: 'capture', e6: 'move'});
+});
+
+// spectra-scenario: legal-move-targets / Select a promotion destination
+test('a promotion is marked once, preserves selection on cancel and submits the chosen piece', async () => {
+  const choices = [null, 'n'];
+  const game = openGame('manual', () => success({status: 'ongoing'}), undefined, {}, undefined,
+    {moves: ['a7a8q', 'a7a8r', 'a7a8b', 'a7a8n'], prompt: () => choices.shift()});
+  await game.click('a7');
+  assert.deepEqual(game.targets(), {a8: 'move'});
+  await game.click('a8');
+  assert.equal(game.requests.length, 0);
+  assert.deepEqual(game.targets(), {a8: 'move'});
+  await game.click('a8');
+  assert.deepEqual(game.targets(), {});
+  assert.equal(JSON.parse(game.requests[0].options.body).move, 'a7a8n');
 });
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
